@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="patches-bundle.png" alt="Crunchyroll Liquid Glass Morphe Patches" width="128" height="128" />
+</p>
+
 # Crunchyroll Liquid Glass — Morphe Patches
 
 <p align="center">

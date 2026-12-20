@@ -1,3 +1,9 @@
+## [1.3.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.3.0...v1.3.1) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* curve Download All pill, fix popup download icon, orange search & recent searches glass, round/inset NEW badge ([420c55f](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/420c55f24e1c4ae6d9db0057ee0342a1724b0eb7))
+
 ## [1.3.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.2.0...v1.3.0) (2026-12-20)
 
 ### ✨ New Features

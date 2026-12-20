@@ -3,11 +3,6 @@ package com.blackdex.crunchyroll.patches.shared
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.removeClasses
 
-/**
- * Runs FIRST (no `extendWith`) to strip any stale pre-existing Liquid Glass /
- * Compose helper classes (e.g. older builds inside an already-patched APK)
- * BEFORE Morphe merges the exact Dec 20 `d8`-compiled extensions.
- */
 private val cleanLegacyModClassesPatch = patch {
     execute {
         removeClasses { cls ->
@@ -19,18 +14,10 @@ private val cleanLegacyModClassesPatch = patch {
     }
 }
 
-/**
- * Core Liquid Glass runtime patch that cleanly installs:
- * - `extensions/lg_helpers_dec20.mpe` (exact `d8`-compiled helpers with protected, always-on attribution)
- * - `extensions/compose_extras.mpe` (`PosterGlowDrawer`, `ModSettingsSection`, `ModSettingsCallback`)
- *
- * Mod credits (`Patch By Awesome Vaibhav`) are permanently enabled by default
- * with runtime-encoded strings and integrity verification — no disable toggle is exposed.
- */
 @Suppress("unused")
 val liquidGlassExtensionPatch = patch(
     name = "Liquid Glass Core",
-    description = "Bundles all 6 latest Liquid Glass helpers (Player, NavBar, Profile, Show Page, Watch Screen, Continue Watching) and Compose extras with protected always-on attribution.",
+    description = "Core Liquid Glass UI runtime for Player, Navigation Bar, Account, Show Page, Watch Screen, and Continue Watching.",
     default = true
 ) {
     category(Constants.CATEGORY_UI)

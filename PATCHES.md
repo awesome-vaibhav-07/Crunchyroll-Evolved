@@ -1,10 +1,10 @@
 # Patches Reference
 
-Generated summary for **Crunchyroll Liquid Glass Morphe Patches** `v1.0.1`.
+Generated summary for **Crunchyroll Liquid Glass Morphe Patches** `v1.0.0`.
 
 - **Package:** `com.crunchyroll.crunchyroid`
 - **Target Version:** `3.132.1` (APK, Mobile)
-- **Bundle File:** `patches/build/libs/patches-1.0.1.mpp`
+- **Bundle File:** `patches/build/libs/patches-1.0.0.mpp`
 - **Author:** Patch By Awesome Vaibhav ([@blackdex](https://t.me/BlackDex))
 
 ---
@@ -13,8 +13,8 @@ Generated summary for **Crunchyroll Liquid Glass Morphe Patches** `v1.0.1`.
 
 ### `Liquid Glass Core`
 - **Default:** `ON`
-- **Extensions:** `lg_helpers_dec20.mpe` (`197` classes, `d8`), `compose_extras.mpe` (`3` classes: `PosterGlowDrawer`, `ModSettingsSection`, `ModSettingsCallback`)
-- **Description:** Bundles all 6 latest Liquid Glass Java helpers with runtime-encoded, always-on attribution (**Patch By Awesome Vaibhav** / `@blackdex`). No disable option is exposed.
+- **Extensions:** `lg_helpers_dec20.mpe`, `compose_extras.mpe`
+- **Description:** Core Liquid Glass UI runtime for Player, Navigation Bar, Account, Show Page, Watch Screen, and Continue Watching.
 
 ### `Watch Screen Portrait Glass Details`
 - **Default:** `ON`
@@ -93,12 +93,15 @@ Generated summary for **Crunchyroll Liquid Glass Morphe Patches** `v1.0.1`.
 
 ---
 
-## Changelog (`v1.0.1`)
-- Removed the `showModCredits` disable toggle so **`Patch By Awesome Vaibhav`** credits are always enabled by default.
-- Added runtime XOR-encoded credit strings (`getCreditTitle`, `getCreditSubtitle`, `getCreditUrl`, `getCreditToast`) with FNV-1a integrity verification (`verifyCreditsIntegrity`) and self-restoring `SHOW_MOD_CREDITS` checks.
-
-## Changelog (`v1.0.0`)
-- Initial Morphe patch bundle (`software.morphe.patches` `2.3.1` / `morphe-patcher` `2.9.0`) with all 13 Crunchyroll Liquid Glass & UX patches.
-- Switched to disjoint **remove-before-extend** `.mpe` packs (`275` unique classes, `0` duplicates) using exact `d8` helpers.
-- Fixed `it0/d0$a` `NoClassDefFoundError` and `it0/i3$a` `NoWhenBranchMatchedException` on **Downloads** tab tap.
-- Renamed credit label to **`Patch By Awesome Vaibhav`**.
+## Features (`v1.0.0`)
+- Liquid Glass floating bottom navigation bar, top search/icon pills, and live **MOD Settings → Liquid Glass Style** toggle.
+- Redesigned translucent video player with Netflix-style Settings & More Options panels, custom PiP, screen lock, and Previous/Next Episode controls.
+- Custom playback speed (`0.25x`–`4.00x`) with hold-and-swipe boost, 5 aspect ratio/crop modes with zoom & pan, center double-tap play/pause, and brightness/volume swipe HUD.
+- Long-press subtitle drag & pinch resize with separate portrait/landscape memory and auto-lift above player controls.
+- Translucent Skip Intro / Credits / Recap / Preview buttons.
+- Portrait Watch Screen glass cards (`Content Advisory`, episode header, clean `Next Episode` header, `All Episodes` pill).
+- Show Page ambient bokeh backdrop with scroll blur, centered overflow glass circle, glowing episode list, season picker, and Featured Music carousel.
+- Bottom bar **Downloads** tab between Simulcasts and Account.
+- Dark glass Continue Watching overflow menus with Remove/Mark-as-Watched filtering.
+- Default Browse sort set to **Newly Added**.
+- `18dp` rounded posters with subtle frosted glass edge glow.

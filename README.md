@@ -21,14 +21,14 @@
 
 ## Add to Morphe Manager
 
-<a href="https://morphe.software/add-source?github=awesome-vaibhav-07/crunchyroll-morphe-patches">
+<a href="https://morphe.software/add-source?github=awesome-vaibhav-07/crunchyroll_Liquid_Glass_Style_Morphe_patch">
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 
 Or manually add this URL in Morphe Manager under **Patch Sources**:
 
 ```text
-https://github.com/awesome-vaibhav-07/crunchyroll-morphe-patches
+https://github.com/awesome-vaibhav-07/crunchyroll_Liquid_Glass_Style_Morphe_patch
 ```
 
 1. Open **Morphe Manager** and enable **Expert Mode** in Settings.

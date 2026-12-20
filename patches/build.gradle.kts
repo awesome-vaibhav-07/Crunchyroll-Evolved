@@ -15,7 +15,7 @@ patches {
     about {
         name = "Crunchyroll Liquid Glass Patches"
         description = "Complete Liquid Glass UI redesign, custom player controls, 0.25x-4x speed, aspect ratio/zoom, PiP, subtitle drag/resize, gestures HUD, Show Page & Watch Screen glass, Account MOD Settings, Continue Watching filters, Downloads tab, Browse Newly Added default sort, and 18dp glowing posters."
-        source = "https://github.com/awesome-vaibhav-07/crunchyroll-morphe-patches"
+        source = "https://github.com/awesome-vaibhav-07/crunchyroll_Liquid_Glass_Style_Morphe_patch"
         author = "Awesome VAIBHAV (@blackdex)"
         contact = "https://t.me/BlackDex"
         website = "https://t.me/BlackDex"

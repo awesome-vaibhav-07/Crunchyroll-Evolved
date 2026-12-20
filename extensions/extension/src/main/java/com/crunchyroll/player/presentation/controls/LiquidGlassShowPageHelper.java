@@ -62,6 +62,7 @@ public class LiquidGlassShowPageHelper {
     private static final int TAG_EPISODE_KIND = 0x7f0b7743;
     private static final int TAG_GLASS_CIRCLE = 0x7f0b7744;
     private static final int TAG_TITLE_CAPSULE = 0x7f0b7745;
+    private static final int TAG_BULK_STYLED = 0x7f0b7746;
     private static final int BRAND_ORANGE = LiquidGlassNavBarHelper.BRAND_ORANGE;
 
     private static final int KIND_EMPTY = 0;
@@ -164,9 +165,7 @@ public class LiquidGlassShowPageHelper {
         if (ctx == null || !LiquidGlassNavBarHelper.isLiquidGlassEnabled(ctx)) return;
 
         try {
-            // Keep the root row completely transparent on pure AMOLED black — never stretch one border across dropdown + overflow icon!
             seasonView.setTag(TAG_SEASON_PILL);
-            seasonView.setBackgroundColor(Color.TRANSPARENT);
             if (Build.VERSION.SDK_INT >= 21) {
                 seasonView.setClipToOutline(false);
             }
@@ -176,28 +175,47 @@ public class LiquidGlassShowPageHelper {
             }
             clearInnerDarkBackgrounds(seasonView, true);
 
-            int hMargin = LiquidGlassNavBarHelper.dp(ctx, 12f);
-            int vMargin = LiquidGlassNavBarHelper.dp(ctx, 6f);
-            applyMargins(seasonView, hMargin, hMargin, vMargin, vMargin);
-            seasonView.setPadding(0, LiquidGlassNavBarHelper.dp(ctx, 3f), 0, LiquidGlassNavBarHelper.dp(ctx, 3f));
-
-            if (seasonView instanceof ViewGroup) {
-                final ViewGroup vg = (ViewGroup) seasonView;
-                styleSeasonRowChildren(ctx, vg);
-                // Re-run once text/dimensions are bound so neither the season pill nor the overflow circle misses its border
-                seasonView.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (LiquidGlassNavBarHelper.isLiquidGlassEnabledCached()) {
-                            styleSeasonRowChildren(ctx, vg);
-                        }
-                    }
-                });
+            // Check if seasonView actually contains a separate overflow button inside it;
+            // on Crunchyroll ShowPageActivity, qr0/s is ONLY the "▾ Season 1" dropdown while
+            // ShowPageActivity.getOverflowButton() is the separate sibling (⋮) icon!
+            boolean splitInside = (seasonView instanceof ViewGroup) && hasSeparateOverflowInside(ctx, (ViewGroup) seasonView);
+            if (splitInside) {
+                seasonView.setBackgroundColor(Color.TRANSPARENT);
+                styleSeasonRowChildren(ctx, (ViewGroup) seasonView);
             } else {
                 float r = LiquidGlassNavBarHelper.dpf(ctx, 24f);
                 seasonView.setBackground(wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r));
+                seasonView.setMinimumHeight(LiquidGlassNavBarHelper.dp(ctx, 40f));
+                seasonView.setPadding(
+                        LiquidGlassNavBarHelper.dp(ctx, 14f),
+                        LiquidGlassNavBarHelper.dp(ctx, 8f),
+                        LiquidGlassNavBarHelper.dp(ctx, 16f),
+                        LiquidGlassNavBarHelper.dp(ctx, 8f)
+                );
+                int hMargin = LiquidGlassNavBarHelper.dp(ctx, 12f);
+                int vMargin = LiquidGlassNavBarHelper.dp(ctx, 6f);
+                applyMargins(seasonView, hMargin, hMargin, vMargin, vMargin);
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static Object invokeAnyZeroArg(Object target, String name) {
+        if (target == null || name == null) return null;
+        try {
+            Method m = target.getClass().getMethod(name);
+            return m.invoke(target);
+        } catch (Throwable ignored) {}
+        Class<?> cls = target.getClass();
+        while (cls != null) {
+            try {
+                Method m = cls.getDeclaredMethod(name);
+                m.setAccessible(true);
+                return m.invoke(target);
+            } catch (Throwable ignored) {
+                cls = cls.getSuperclass();
+            }
+        }
+        return null;
     }
 
     private static void styleSeasonRowChildren(Context ctx, ViewGroup root) {
@@ -529,7 +547,8 @@ public class LiquidGlassShowPageHelper {
             int curKind = classifyEpisodeItem(child);
             if (!Integer.valueOf(1).equals(child.getTag(TAG_EPISODE_STYLED))
                     || !(cachedKind instanceof Integer)
-                    || ((Integer) cachedKind).intValue() != curKind) {
+                    || ((Integer) cachedKind).intValue() != curKind
+                    || (curKind == KIND_TOOLBAR && !Integer.valueOf(1).equals(child.getTag(TAG_BULK_STYLED)))) {
                 styleEpisodeItemView(child);
             }
         }
@@ -745,21 +764,25 @@ public class LiquidGlassShowPageHelper {
         vg.setClipChildren(false);
         vg.setClipToPadding(false);
 
-        // Exact hooks for AssetsToolsLayout (lr0/d): getSortButton() & getBulkDownloadButton()
-        Object sortObj = LiquidGlassNavBarHelper.invokeZeroArg(vg, "getSortButton");
-        Object bulkObj = LiquidGlassNavBarHelper.invokeZeroArg(vg, "getBulkDownloadButton");
-        boolean handledAny = false;
+        // Exact hooks for AssetsToolsLayout (lr0/d): private getSortButton() & getBulkDownloadButton()
+        Object sortObj = invokeAnyZeroArg(vg, "getSortButton");
+        Object bulkObj = invokeAnyZeroArg(vg, "getBulkDownloadButton");
+        boolean gotSort = false;
+        boolean gotBulk = false;
         if (sortObj instanceof View) {
             View sb = (View) sortObj;
             if (Build.VERSION.SDK_INT >= 21) sb.setClipToOutline(false);
             applyCompactGlassCircle(ctx, sb, 38f);
-            handledAny = true;
+            gotSort = true;
         }
         if (bulkObj instanceof ViewGroup) {
             styleBulkDownloadButton(ctx, (ViewGroup) bulkObj);
-            handledAny = true;
+            gotBulk = true;
         }
-        if (handledAny) return;
+        if (gotSort && gotBulk) {
+            vg.setTag(TAG_BULK_STYLED, 1);
+            return;
+        }
 
         for (int i = 0; i < vg.getChildCount(); i++) {
             View c = vg.getChildAt(i);
@@ -767,10 +790,11 @@ public class LiquidGlassShowPageHelper {
 
             if (c.getClass().getName().contains("BulkDownloadButton") && c instanceof ViewGroup) {
                 styleBulkDownloadButton(ctx, (ViewGroup) c);
+                gotBulk = true;
                 continue;
             }
             // Filter (≡) or separate Download arrow (↓) -> separate circular copper-glow button
-            if (c instanceof ImageButton || (c instanceof ImageView && !containsAnyText(c))) {
+            if (!gotSort && (c instanceof ImageButton || (c instanceof ImageView && !containsAnyText(c)))) {
                 if (Build.VERSION.SDK_INT >= 21) c.setClipToOutline(false);
                 applyCompactGlassCircle(ctx, c, 38f);
                 continue;
@@ -785,12 +809,16 @@ public class LiquidGlassShowPageHelper {
                     c.setMinimumHeight(LiquidGlassNavBarHelper.dp(ctx, 36f));
                     c.setPadding(LiquidGlassNavBarHelper.dp(ctx, 16f), LiquidGlassNavBarHelper.dp(ctx, 7f),
                             LiquidGlassNavBarHelper.dp(ctx, 16f), LiquidGlassNavBarHelper.dp(ctx, 7f));
+                    gotBulk = true;
                     continue;
                 }
             }
             if (c instanceof ViewGroup) {
                 styleToolbarRowControls(ctx, c);
             }
+        }
+        if (gotBulk) {
+            vg.setTag(TAG_BULK_STYLED, 1);
         }
     }
 
@@ -799,7 +827,9 @@ public class LiquidGlassShowPageHelper {
         bulk.setClipChildren(false);
         bulk.setClipToPadding(false);
         if (Build.VERSION.SDK_INT >= 21) bulk.setClipToOutline(false);
+        clearInnerDarkBackgrounds(bulk, true);
 
+        // Locate statusTextView ("Download All") and download icon (ImageView / ProgressBar container)
         TextView dlText = null;
         View dlIcon = null;
         for (int i = 0; i < bulk.getChildCount(); i++) {
@@ -807,7 +837,7 @@ public class LiquidGlassShowPageHelper {
             if (gc.getVisibility() != View.VISIBLE) continue;
             if (gc instanceof TextView && dlText == null) {
                 dlText = (TextView) gc;
-            } else if ((gc instanceof ImageView || gc instanceof ProgressBar) && dlIcon == null) {
+            } else if ((gc instanceof ImageView || gc instanceof ProgressBar || gc instanceof FrameLayout) && dlIcon == null) {
                 dlIcon = gc;
             }
         }
@@ -837,6 +867,7 @@ public class LiquidGlassShowPageHelper {
             if (Build.VERSION.SDK_INT >= 21) dlIcon.setClipToOutline(false);
             applyCompactGlassCircle(ctx, dlIcon, 36f);
         }
+        bulk.setTag(TAG_BULK_STYLED, 1);
     }
 
     private static void styleEpisodeChildren(final Context ctx, View root) {
@@ -902,7 +933,7 @@ public class LiquidGlassShowPageHelper {
             styleShowSummary(activity, (ViewGroup) summaryObj);
         }
 
-        // 4. Season Picker Fragment ("Season 1 Part 1") -> extract Fragment.getView() & style as curvy glass pill!
+        // 4. Season Picker Fragment ("Season 1 Part 1") -> extract Fragment.getView() & style as separate capsule + overflow (⋮) circle!
         Object seasonObj = LiquidGlassNavBarHelper.invokeZeroArg(activity, "Bg");
         if (seasonObj instanceof View) {
             styleSeasonPickerView((View) seasonObj);
@@ -911,6 +942,34 @@ public class LiquidGlassShowPageHelper {
             if (fragView instanceof View) {
                 styleSeasonPickerView((View) fragView);
             }
+        }
+        // Separate Season row OverflowButton (⋮) beside Season Picker (works even if R8 renamed getter)
+        View ovView = null;
+        Object ovBtn = invokeAnyZeroArg(activity, "getOverflowButton");
+        if (ovBtn instanceof View) {
+            ovView = (View) ovBtn;
+        }
+        if (ovView == null && seasonObj != null) {
+            View sv = (seasonObj instanceof View) ? (View) seasonObj : (View) LiquidGlassNavBarHelper.invokeZeroArg(seasonObj, "getView");
+            if (sv != null && sv.getParent() instanceof ViewGroup) {
+                ViewGroup sp = (ViewGroup) sv.getParent();
+                for (int depth = 0; depth < 3 && sp != null && ovView == null; depth++) {
+                    if (sp.getClass().getName().contains("CoordinatorLayout")) break;
+                    List<View> ovs = new ArrayList<View>();
+                    collectByClassName(sp, "OverflowButton", ovs);
+                    if (!ovs.isEmpty()) {
+                        ovView = ovs.get(0);
+                    } else if (sp.getParent() instanceof ViewGroup) {
+                        sp = (ViewGroup) sp.getParent();
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+        if (ovView != null) {
+            if (Build.VERSION.SDK_INT >= 21) ovView.setClipToOutline(false);
+            applyCompactGlassCircle(activity, ovView, 38f);
         }
 
         // 5. Episodes & Featured Music & More Like This Tabs
@@ -1409,8 +1468,9 @@ public class LiquidGlassShowPageHelper {
         int padT = v.getPaddingTop();
         int padB = v.getPaddingBottom();
 
+        int edgePad = LiquidGlassNavBarHelper.dp(ctx, 2.5f);
         int maxR = (w > 0 && h > 0)
-                ? Math.max(LiquidGlassNavBarHelper.dp(ctx, 12f), Math.min(targetPx, Math.min(w, h)) / 2)
+                ? Math.max(LiquidGlassNavBarHelper.dp(ctx, 12f), Math.min(targetPx, Math.min(w, h) - edgePad * 2) / 2)
                 : targetPx / 2;
         int circleSize = maxR * 2;
 
@@ -1418,12 +1478,12 @@ public class LiquidGlassShowPageHelper {
         if (w > 0 && h > 0) {
             int cx = padL + Math.max(0, w - padL - padR) / 2;
             int cy = padT + Math.max(0, h - padT - padB) / 2;
-            cx = Math.max(maxR, Math.min(w - maxR, cx));
-            cy = Math.max(maxR, Math.min(h - maxR, cy));
-            inL = cx - maxR;
-            inR = w - (cx + maxR);
-            inT = cy - maxR;
-            inB = h - (cy + maxR);
+            cx = Math.max(maxR + edgePad, Math.min(w - maxR - edgePad, cx));
+            cy = Math.max(maxR + edgePad, Math.min(h - maxR - edgePad, cy));
+            inL = Math.max(edgePad, cx - maxR);
+            inR = Math.max(edgePad, w - (cx + maxR));
+            inT = Math.max(edgePad, cy - maxR);
+            inB = Math.max(edgePad, h - (cy + maxR));
         } else {
             inL = inR = inT = inB = LiquidGlassNavBarHelper.dp(ctx, 4f);
         }

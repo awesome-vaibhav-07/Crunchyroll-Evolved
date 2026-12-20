@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-20T13:56:08",
-  "description": "## [1.2.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.1.1...v1.2.0) (2026-12-20)\n\n### ✨ New Features\n\n* fix smooth stadium curves and missing copper-glow icon borders on ShowPage ([be05c62](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/be05c62ab03e7f8e238caa9db3a2315b23f9a610))",
-  "download_url": "https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.2.0/patches-1.2.0.mpp",
+  "created_at": "2026-12-20T14:07:08",
+  "description": "## [1.3.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.2.0...v1.3.0) (2026-12-20)\n\n### ✨ New Features\n\n* add copper-glow borders to Season picker, overflow, Download All, and download icon ([24a4a5e](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/24a4a5e37b3e6ed845ea42078d925d172dd4a8de))",
+  "download_url": "https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.3.0/patches-1.3.0.mpp",
   "signature_download_url": "",
-  "version": "1.2.0"
+  "version": "1.3.0"
 }

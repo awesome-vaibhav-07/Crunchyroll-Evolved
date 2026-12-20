@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.2.0...v1.3.0) (2026-12-20)
+
+### ✨ New Features
+
+* add copper-glow borders to Season picker, overflow, Download All, and download icon ([24a4a5e](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/24a4a5e37b3e6ed845ea42078d925d172dd4a8de))
+
 ## [1.2.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.1.1...v1.2.0) (2026-12-20)
 
 ### ✨ New Features

@@ -61,6 +61,7 @@ public class LiquidGlassShowPageHelper {
     private static final int TAG_WIRED = 0x7f0b7742;
     private static final int TAG_EPISODE_KIND = 0x7f0b7743;
     private static final int TAG_GLASS_CIRCLE = 0x7f0b7744;
+    private static final int TAG_TITLE_CAPSULE = 0x7f0b7745;
     private static final int BRAND_ORANGE = LiquidGlassNavBarHelper.BRAND_ORANGE;
 
     private static final int KIND_EMPTY = 0;
@@ -68,7 +69,8 @@ public class LiquidGlassShowPageHelper {
     private static final int KIND_SEASON_NAV = 2;
     private static final int KIND_EPISODE = 3;
 
-    private static final int AMBIENT_BASE_RGB = 0x0B0D14;
+    // Pure AMOLED black base matching reference design
+    private static final int AMBIENT_BASE_RGB = 0x000000;
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final ExecutorService IO_EXECUTOR = Executors.newSingleThreadExecutor();
@@ -153,6 +155,8 @@ public class LiquidGlassShowPageHelper {
 
     /**
      * Hooked directly from qr0/s (ShowPageSeasonPicker) onViewCreated(View, Bundle).
+     * Styles the Season selector dropdown as its own copper-glowing glass capsule and the
+     * overflow (⋮) icon next to it as a SEPARATE circular copper-glowing glass button.
      */
     public static void styleSeasonPickerView(final View seasonView) {
         if (seasonView == null) return;
@@ -160,68 +164,216 @@ public class LiquidGlassShowPageHelper {
         if (ctx == null || !LiquidGlassNavBarHelper.isLiquidGlassEnabled(ctx)) return;
 
         try {
-            final float radius = LiquidGlassNavBarHelper.dpf(ctx, 22f);
-            GradientDrawable pill = new GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[] { 0x661C202C, 0x76121620 }
-            );
-            pill.setShape(GradientDrawable.RECTANGLE);
-            pill.setCornerRadius(radius);
-            pill.setStroke(LiquidGlassNavBarHelper.dp(ctx, 1f), 0x30FFFFFF);
-
-            // Apply curvy pill to the Season Picker fragment root (wrapping both title & overflow icon)
+            // Keep the root row completely transparent on pure AMOLED black — never stretch one border across dropdown + overflow icon!
             seasonView.setTag(TAG_SEASON_PILL);
-            seasonView.setBackground(wrapWithRipple(pill, radius));
+            seasonView.setBackgroundColor(Color.TRANSPARENT);
             if (Build.VERSION.SDK_INT >= 21) {
-                seasonView.setOutlineProvider(new ViewOutlineProvider() {
-                    @Override
-                    public void getOutline(View view, Outline outline) {
-                        if (view.getWidth() > 0 && view.getHeight() > 0) {
-                            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
-                        }
-                    }
-                });
-                seasonView.setClipToOutline(true);
+                seasonView.setClipToOutline(false);
             }
+            clearInnerDarkBackgrounds(seasonView, true);
 
             int hMargin = LiquidGlassNavBarHelper.dp(ctx, 12f);
-            int vMargin = LiquidGlassNavBarHelper.dp(ctx, 4f);
-            ViewGroup.LayoutParams raw = seasonView.getLayoutParams();
-            if (raw instanceof ViewGroup.MarginLayoutParams) {
-                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) raw;
-                if (lp.leftMargin != hMargin || lp.rightMargin != hMargin || lp.topMargin != vMargin || lp.bottomMargin != vMargin) {
-                    lp.leftMargin = hMargin;
-                    lp.rightMargin = hMargin;
-                    lp.topMargin = vMargin;
-                    lp.bottomMargin = vMargin;
-                    seasonView.setLayoutParams(lp);
-                }
+            int vMargin = LiquidGlassNavBarHelper.dp(ctx, 6f);
+            applyMargins(seasonView, hMargin, hMargin, vMargin, vMargin);
+            seasonView.setPadding(0, LiquidGlassNavBarHelper.dp(ctx, 2f), 0, LiquidGlassNavBarHelper.dp(ctx, 2f));
+
+            if (seasonView instanceof ViewGroup) {
+                styleSeasonRowChildren(ctx, (ViewGroup) seasonView);
             } else {
-                // If root is inside a FragmentContainerView / FrameLayout, style parent wrapper too
-                if (seasonView.getParent() instanceof ViewGroup) {
-                    ViewGroup p = (ViewGroup) seasonView.getParent();
-                    ViewGroup.LayoutParams pRaw = p.getLayoutParams();
-                    if (pRaw instanceof ViewGroup.MarginLayoutParams) {
-                        ViewGroup.MarginLayoutParams plp = (ViewGroup.MarginLayoutParams) pRaw;
-                        plp.leftMargin = hMargin;
-                        plp.rightMargin = hMargin;
-                        plp.topMargin = vMargin;
-                        plp.bottomMargin = vMargin;
-                        p.setLayoutParams(plp);
-                    }
-                }
+                float r = LiquidGlassNavBarHelper.dpf(ctx, 22f);
+                seasonView.setBackground(wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r));
+                setRoundedOutline(seasonView, 22f);
             }
-
-            int padH = LiquidGlassNavBarHelper.dp(ctx, 14f);
-            int padV = LiquidGlassNavBarHelper.dp(ctx, 4f);
-            seasonView.setPadding(padH, padV, padH, padV);
-
-            // Recursively clear opaque dark child backgrounds inside the season bar
-            clearInnerDarkBackgrounds(seasonView, true);
         } catch (Throwable ignored) {}
     }
 
-    private static Drawable wrapWithRipple(GradientDrawable shape, float radiusPx) {
+    private static void styleSeasonRowChildren(Context ctx, ViewGroup root) {
+        // Identify distinct overflow icon vs season selector dropdown container
+        List<View> overflowCandidates = new ArrayList<View>();
+        List<View> textHolders = new ArrayList<View>();
+
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View c = root.getChildAt(i);
+            if (c.getVisibility() != View.VISIBLE) continue;
+            if (c instanceof ImageButton || (c instanceof ImageView && c.isClickable() && !containsAnyText(c))) {
+                overflowCandidates.add(c);
+            } else if (containsAnyText(c)) {
+                textHolders.add(c);
+            } else if (c instanceof ViewGroup) {
+                // Recurse if single wrapper holds both dropdown and overflow
+                if (root.getChildCount() == 1) {
+                    c.setBackgroundColor(Color.TRANSPARENT);
+                    styleSeasonRowChildren(ctx, (ViewGroup) c);
+                    return;
+                }
+            }
+        }
+
+        // Style each overflow icon as its own separate circular copper-glow button
+        for (View ov : overflowCandidates) {
+            applyCompactGlassCircle(ctx, ov, 38f);
+        }
+
+        // Style the season dropdown capsule separately with a clean black gap before the overflow circle
+        if (textHolders.size() == 1) {
+            View pillTarget = textHolders.get(0);
+            float r = LiquidGlassNavBarHelper.dpf(ctx, 22f);
+            pillTarget.setBackground(wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r));
+            setRoundedOutline(pillTarget, 22f);
+            clearInnerDarkBackgrounds(pillTarget, true);
+            pillTarget.setPadding(
+                    LiquidGlassNavBarHelper.dp(ctx, 14f),
+                    LiquidGlassNavBarHelper.dp(ctx, 8f),
+                    LiquidGlassNavBarHelper.dp(ctx, 14f),
+                    LiquidGlassNavBarHelper.dp(ctx, 8f)
+            );
+            if (!overflowCandidates.isEmpty()) {
+                ViewGroup.LayoutParams raw = pillTarget.getLayoutParams();
+                if (raw instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) raw;
+                    int gap = LiquidGlassNavBarHelper.dp(ctx, 10f);
+                    if (lp.rightMargin < gap) {
+                        lp.rightMargin = gap;
+                        pillTarget.setLayoutParams(lp);
+                    }
+                }
+            }
+        } else if (textHolders.size() > 1) {
+            // Multiple siblings (e.g. caret + TextView): style the primary TextView capsule
+            for (View tv : textHolders) {
+                if (tv instanceof TextView) {
+                    float r = LiquidGlassNavBarHelper.dpf(ctx, 22f);
+                    tv.setBackground(wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r));
+                    setRoundedOutline(tv, 22f);
+                    tv.setPadding(
+                            LiquidGlassNavBarHelper.dp(ctx, 16f),
+                            LiquidGlassNavBarHelper.dp(ctx, 8f),
+                            LiquidGlassNavBarHelper.dp(ctx, 16f),
+                            LiquidGlassNavBarHelper.dp(ctx, 8f)
+                    );
+                    break;
+                }
+            }
+        }
+    }
+
+    private static boolean containsAnyText(View v) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return false;
+        if (v instanceof TextView) {
+            CharSequence cs = ((TextView) v).getText();
+            return cs != null && cs.toString().trim().length() > 0;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (containsAnyText(vg.getChildAt(i))) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Minimal transparent glass drawable with thin glowing orange/copper border
+     * matching the reference episode screen design on pure AMOLED black.
+     */
+    private static class CopperGlowDrawable extends Drawable {
+        private final float radius;
+        private final float strokeW;
+        private final float glowW;
+        private final boolean isCircle;
+
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final RectF rimRect = new RectF();
+
+        CopperGlowDrawable(Context ctx, float radiusPx, boolean isCircle) {
+            this.radius = radiusPx;
+            this.isCircle = isCircle;
+            this.strokeW = LiquidGlassNavBarHelper.dpf(ctx, 1.0f);
+            this.glowW = LiquidGlassNavBarHelper.dpf(ctx, 2.3f);
+
+            fillPaint.setStyle(Paint.Style.FILL);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(strokeW);
+
+            glowPaint.setStyle(Paint.Style.STROKE);
+            glowPaint.setStrokeWidth(glowW);
+        }
+
+        @Override
+        protected void onBoundsChange(Rect b) {
+            super.onBoundsChange(b);
+            if (b.width() <= 0 || b.height() <= 0) return;
+
+            rect.set(b.left, b.top, b.right, b.bottom);
+            float half = strokeW * 0.5f;
+            rimRect.set(b.left + half, b.top + half, b.right - half, b.bottom - half);
+
+            fillPaint.setShader(new LinearGradient(
+                    0f, b.top, 0f, b.bottom,
+                    new int[] { 0xC60A0B0E, 0xD8040406 },
+                    new float[] { 0f, 1f },
+                    Shader.TileMode.CLAMP
+            ));
+
+            // Thin luminous copper/orange rim (stronger top & bottom, softer along sides)
+            rimPaint.setShader(new LinearGradient(
+                    0f, b.top, 0f, b.bottom,
+                    new int[] { 0xD8E27630, 0x86B45824, 0xC8D46828 },
+                    new float[] { 0f, 0.5f, 1f },
+                    Shader.TileMode.CLAMP
+            ));
+
+            // Subtle soft outer/inner copper bloom
+            glowPaint.setShader(new LinearGradient(
+                    0f, b.top, 0f, b.bottom,
+                    new int[] { 0x36FF7A2E, 0x10FF7A2E, 0x2EFF7A2E },
+                    new float[] { 0f, 0.5f, 1f },
+                    Shader.TileMode.CLAMP
+            ));
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            if (rect.width() <= 0 || rect.height() <= 0) return;
+            if (isCircle) {
+                float cx = rect.centerX();
+                float cy = rect.centerY();
+                float rFill = Math.min(rect.width(), rect.height()) * 0.5f;
+                float rRim = Math.max(0f, rFill - strokeW * 0.5f);
+                canvas.drawCircle(cx, cy, rFill, fillPaint);
+                canvas.drawCircle(cx, cy, rRim, glowPaint);
+                canvas.drawCircle(cx, cy, rRim, rimPaint);
+            } else {
+                float rRim = Math.max(0f, radius - strokeW * 0.5f);
+                canvas.drawRoundRect(rect, radius, radius, fillPaint);
+                canvas.drawRoundRect(rimRect, rRim, rRim, glowPaint);
+                canvas.drawRoundRect(rimRect, rRim, rRim, rimPaint);
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            fillPaint.setAlpha(alpha);
+            glowPaint.setAlpha(alpha);
+            rimPaint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            fillPaint.setColorFilter(colorFilter);
+            rimPaint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    private static Drawable wrapWithRipple(Drawable shape, float radiusPx) {
         if (Build.VERSION.SDK_INT >= 21) {
             GradientDrawable mask = new GradientDrawable();
             mask.setShape(GradientDrawable.RECTANGLE);
@@ -234,14 +386,7 @@ public class LiquidGlassShowPageHelper {
 
     private static Drawable createShowGlassCard(Context ctx, float radiusDp, int topColor, int bottomColor, int strokeColor) {
         float r = LiquidGlassNavBarHelper.dpf(ctx, radiusDp);
-        GradientDrawable card = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] { topColor, bottomColor }
-        );
-        card.setShape(GradientDrawable.RECTANGLE);
-        card.setCornerRadius(r);
-        card.setStroke(LiquidGlassNavBarHelper.dp(ctx, 1f), strokeColor);
-        return wrapWithRipple(card, r);
+        return wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r);
     }
 
     private static void setRoundedOutline(View v, final float radiusDp) {
@@ -315,8 +460,7 @@ public class LiquidGlassShowPageHelper {
             int curKind = classifyEpisodeItem(child);
             if (!Integer.valueOf(1).equals(child.getTag(TAG_EPISODE_STYLED))
                     || !(cachedKind instanceof Integer)
-                    || ((Integer) cachedKind).intValue() != curKind
-                    || (curKind != KIND_EMPTY && curKind != KIND_TOOLBAR && child.getBackground() == null)) {
+                    || ((Integer) cachedKind).intValue() != curKind) {
                 styleEpisodeItemView(child);
             }
         }
@@ -447,18 +591,12 @@ public class LiquidGlassShowPageHelper {
                 return;
             }
 
-            // Standard episode / featured music card: single translucent glass card with zero black inner rectangle
+            // Keep episode list clean and UNCHANGED without adding borders/cards — preserve layout, spacing, thumbnails, icons!
+            itemView.setBackgroundColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 21) {
+                itemView.setClipToOutline(false);
+            }
             clearInnerDarkBackgrounds(itemView, true);
-            itemView.setBackground(createShowGlassCard(ctx, 18f, 0x56191D28, 0x6810131C, 0x2AFFFFFF));
-            setRoundedOutline(itemView, 18f);
-
-            int hMargin = LiquidGlassNavBarHelper.dp(ctx, 12f);
-            int vMargin = LiquidGlassNavBarHelper.dp(ctx, 5f);
-            applyMargins(itemView, hMargin, hMargin, vMargin, vMargin);
-
-            int pad = LiquidGlassNavBarHelper.dp(ctx, 10f);
-            itemView.setPadding(pad, pad, pad, pad);
-
             styleEpisodeChildren(ctx, itemView);
         } catch (Throwable ignored) {}
     }
@@ -539,43 +677,59 @@ public class LiquidGlassShowPageHelper {
             View c = vg.getChildAt(i);
             if (c.getVisibility() != View.VISIBLE) continue;
 
+            // Filter (≡) or separate Download arrow (↓) -> separate circular copper-glow button
             if (c instanceof ImageButton || (c instanceof ImageView && c.isClickable())) {
-                GradientDrawable circle = new GradientDrawable();
-                circle.setShape(GradientDrawable.OVAL);
-                circle.setColor(0x661A1F2B);
-                circle.setStroke(LiquidGlassNavBarHelper.dp(ctx, 1f), 0x30FFFFFF);
-                c.setBackground(circle);
-                int p = LiquidGlassNavBarHelper.dp(ctx, 8f);
-                c.setPadding(p, p, p, p);
+                applyCompactGlassCircle(ctx, c, 38f);
                 continue;
             }
+            // "Download All" text -> separate copper-glow pill capsule
             if (c instanceof TextView) {
                 CharSequence txt = ((TextView) c).getText();
                 if (txt != null && txt.toString().toLowerCase().contains("download")) {
-                    c.setBackground(createShowGlassCard(ctx, 20f, 0x661A1F2B, 0x74121620, 0x30FFFFFF));
+                    float r = LiquidGlassNavBarHelper.dpf(ctx, 20f);
+                    c.setBackground(wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r));
                     setRoundedOutline(c, 20f);
-                    c.setPadding(LiquidGlassNavBarHelper.dp(ctx, 14f), LiquidGlassNavBarHelper.dp(ctx, 7f),
-                            LiquidGlassNavBarHelper.dp(ctx, 14f), LiquidGlassNavBarHelper.dp(ctx, 7f));
+                    c.setPadding(LiquidGlassNavBarHelper.dp(ctx, 14f), LiquidGlassNavBarHelper.dp(ctx, 6f),
+                            LiquidGlassNavBarHelper.dp(ctx, 14f), LiquidGlassNavBarHelper.dp(ctx, 6f));
                     continue;
                 }
             }
             if (c instanceof ViewGroup) {
-                boolean hasDownload = false;
-                for (int j = 0; j < ((ViewGroup) c).getChildCount(); j++) {
-                    View gc = ((ViewGroup) c).getChildAt(j);
+                // Keep text ("Download All") and icon ("↓") as SEPARATE copper-glow elements if distinct children exist
+                ViewGroup sub = (ViewGroup) c;
+                TextView dlText = null;
+                View dlIcon = null;
+                for (int j = 0; j < sub.getChildCount(); j++) {
+                    View gc = sub.getChildAt(j);
+                    if (gc.getVisibility() != View.VISIBLE) continue;
                     if (gc instanceof TextView && ((TextView) gc).getText() != null
                             && ((TextView) gc).getText().toString().toLowerCase().contains("download")) {
-                        hasDownload = true;
-                        break;
+                        dlText = (TextView) gc;
+                    } else if (gc instanceof ImageView && dlIcon == null) {
+                        dlIcon = gc;
                     }
                 }
-                if (hasDownload && ((ViewGroup) c).getChildCount() <= 3 && c.isClickable()) {
-                    c.setBackground(createShowGlassCard(ctx, 20f, 0x661A1F2B, 0x74121620, 0x30FFFFFF));
-                    setRoundedOutline(c, 20f);
-                    c.setPadding(LiquidGlassNavBarHelper.dp(ctx, 12f), LiquidGlassNavBarHelper.dp(ctx, 6f),
-                            LiquidGlassNavBarHelper.dp(ctx, 12f), LiquidGlassNavBarHelper.dp(ctx, 6f));
+                if (dlText != null && dlIcon != null) {
+                    sub.setBackgroundColor(Color.TRANSPARENT);
+                    float r = LiquidGlassNavBarHelper.dpf(ctx, 20f);
+                    dlText.setBackground(wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r));
+                    setRoundedOutline(dlText, 20f);
+                    dlText.setPadding(LiquidGlassNavBarHelper.dp(ctx, 14f), LiquidGlassNavBarHelper.dp(ctx, 6f),
+                            LiquidGlassNavBarHelper.dp(ctx, 14f), LiquidGlassNavBarHelper.dp(ctx, 6f));
+                    ViewGroup.LayoutParams tlp = dlText.getLayoutParams();
+                    if (tlp instanceof ViewGroup.MarginLayoutParams) {
+                        ((ViewGroup.MarginLayoutParams) tlp).rightMargin = LiquidGlassNavBarHelper.dp(ctx, 8f);
+                        dlText.setLayoutParams(tlp);
+                    }
+                    applyCompactGlassCircle(ctx, dlIcon, 36f);
+                } else if (dlText != null && sub.getChildCount() <= 3 && sub.isClickable()) {
+                    float r = LiquidGlassNavBarHelper.dpf(ctx, 20f);
+                    sub.setBackground(wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r));
+                    setRoundedOutline(sub, 20f);
+                    sub.setPadding(LiquidGlassNavBarHelper.dp(ctx, 14f), LiquidGlassNavBarHelper.dp(ctx, 6f),
+                            LiquidGlassNavBarHelper.dp(ctx, 14f), LiquidGlassNavBarHelper.dp(ctx, 6f));
                 } else {
-                    styleToolbarRowControls(ctx, c);
+                    styleToolbarRowControls(ctx, sub);
                 }
             }
         }
@@ -830,7 +984,7 @@ public class LiquidGlassShowPageHelper {
         if (gradObj instanceof View) {
             GradientDrawable softFade = new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[] { 0x000B0D14, 0x360B0D14, 0x6A0B0D14 }
+                    new int[] { 0x00000000, 0x55000000, 0xCC000000 }
             );
             ((View) gradObj).setBackground(softFade);
         }
@@ -904,15 +1058,11 @@ public class LiquidGlassShowPageHelper {
             }
         }
 
-        // Style bookmark icon button next to primary CTA into circular frosted glass pill
+        // Style bookmark icon button next to primary CTA as separate copper-glow circular glass button
         for (int i = 0; i < ctaLayout.getChildCount(); i++) {
             View child = ctaLayout.getChildAt(i);
             if (child instanceof ImageButton || (child instanceof ImageView && child != ctaBtnObj)) {
-                GradientDrawable circle = new GradientDrawable();
-                circle.setShape(GradientDrawable.OVAL);
-                circle.setColor(0x8814161C);
-                circle.setStroke(LiquidGlassNavBarHelper.dp(ctx, 1f), 0x38FFFFFF);
-                child.setBackground(circle);
+                child.setBackground(new CopperGlowDrawable(ctx, 0f, true));
             }
         }
     }
@@ -1012,13 +1162,58 @@ public class LiquidGlassShowPageHelper {
     private static void styleTopBarGlassButtons(Context ctx, ViewGroup root, float collapseProgress) {
         List<View> toolbars = new ArrayList<View>();
         collectByClassName(root, "Toolbar", toolbars);
-        int scrimAlpha = Math.round(Math.max(0f, (collapseProgress - 0.16f) / 0.60f) * 230f);
-        if (scrimAlpha > 230) scrimAlpha = 230;
-        int tbColor = Color.argb(scrimAlpha, 11, 13, 20);
+        // Solid pure AMOLED black behind toolbar once scrolled so episode rows stay clean underneath
+        int scrimAlpha = Math.round(Math.max(0f, Math.min(1f, (collapseProgress - 0.14f) / 0.48f)) * 255f);
+        int tbColor = Color.argb(scrimAlpha, 0, 0, 0);
         for (View tb : toolbars) {
             tb.setBackgroundColor(tbColor);
             if (tb instanceof ViewGroup) {
                 styleToolbarIconsRecursive(ctx, (ViewGroup) tb);
+                styleToolbarTitleCapsule(ctx, (ViewGroup) tb, collapseProgress);
+            }
+        }
+    }
+
+    private static void styleToolbarTitleCapsule(Context ctx, ViewGroup toolbar, float collapseProgress) {
+        float capsuleAlpha = Math.max(0f, Math.min(1f, (collapseProgress - 0.30f) / 0.30f));
+        for (int i = 0; i < toolbar.getChildCount(); i++) {
+            View c = toolbar.getChildAt(i);
+            if (!(c instanceof TextView)) continue;
+            TextView tv = (TextView) c;
+            CharSequence txt = tv.getText();
+            boolean hasTitle = txt != null && txt.toString().trim().length() > 0;
+            if (!hasTitle || capsuleAlpha <= 0.02f) {
+                if (Integer.valueOf(1).equals(tv.getTag(TAG_TITLE_CAPSULE))) {
+                    tv.setBackgroundColor(Color.TRANSPARENT);
+                    tv.setTag(TAG_TITLE_CAPSULE, 0);
+                }
+                continue;
+            }
+            if (!Integer.valueOf(1).equals(tv.getTag(TAG_TITLE_CAPSULE))) {
+                tv.setTag(TAG_TITLE_CAPSULE, 1);
+                float r = LiquidGlassNavBarHelper.dpf(ctx, 22f);
+                tv.setBackground(new CopperGlowDrawable(ctx, r, false));
+                setRoundedOutline(tv, 22f);
+                tv.setPadding(
+                        LiquidGlassNavBarHelper.dp(ctx, 16f),
+                        LiquidGlassNavBarHelper.dp(ctx, 6f),
+                        LiquidGlassNavBarHelper.dp(ctx, 16f),
+                        LiquidGlassNavBarHelper.dp(ctx, 6f)
+                );
+                tv.setTextColor(0xFFF5F7FA);
+                tv.setSingleLine(true);
+                tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                ViewGroup.LayoutParams raw = tv.getLayoutParams();
+                if (raw instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) raw;
+                    lp.leftMargin = LiquidGlassNavBarHelper.dp(ctx, 6f);
+                    lp.rightMargin = LiquidGlassNavBarHelper.dp(ctx, 8f);
+                    tv.setLayoutParams(lp);
+                }
+            }
+            Drawable bg = tv.getBackground();
+            if (bg instanceof CopperGlowDrawable) {
+                bg.setAlpha(Math.round(capsuleAlpha * 255f));
             }
         }
     }
@@ -1070,19 +1265,17 @@ public class LiquidGlassShowPageHelper {
             if (!(heroObj instanceof View)) return;
             View hero = (View) heroObj;
 
-            float totalScroll = backdrop.getTotalScrollProgress();
-            // Smooth hardware-accelerated RenderEffect blur on Android 12+ (never blurs foreground UI)
+            // Fade hero smoothly into pure AMOLED black (#000000) as the AppBar collapses into the episode screen
+            float p = backdrop.getAppBarProgress();
+            float fadeAlpha = Math.max(0f, 1f - p * 1.25f);
+            hero.setAlpha(fadeAlpha);
             if (Build.VERSION.SDK_INT >= 31) {
-                float blurRadius = Math.max(0f, (totalScroll - 0.04f) / 0.96f) * 26f;
-                if (blurRadius < 0.6f) {
+                float blurRadius = Math.max(0f, p) * 18f;
+                if (blurRadius < 0.6f || fadeAlpha <= 0.01f) {
                     hero.setRenderEffect(null);
                 } else {
                     hero.setRenderEffect(RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP));
                 }
-                hero.setAlpha(1f - totalScroll * 0.42f);
-            } else {
-                // Pre-Android 12 fallback: cross-fade crisp hero into the 3-pass blurred ShowPageBackdropView
-                hero.setAlpha(Math.max(0.06f, 1f - totalScroll * 0.94f));
             }
         } catch (Throwable ignored) {}
     }
@@ -1127,12 +1320,7 @@ public class LiquidGlassShowPageHelper {
         if (sig.equals(v.getTag(TAG_GLASS_CIRCLE))) return;
         v.setTag(TAG_GLASS_CIRCLE, sig);
 
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(0x70141822);
-        circle.setStroke(LiquidGlassNavBarHelper.dp(ctx, 1f), 0x34FFFFFF);
-        circle.setSize(circleSize, circleSize);
-
+        CopperGlowDrawable circle = new CopperGlowDrawable(ctx, circleSize * 0.5f, true);
         InsetDrawable centered = new InsetDrawable(circle, inL, inT, inR, inB);
         v.setBackground(centered);
 
@@ -1264,6 +1452,10 @@ public class LiquidGlassShowPageHelper {
             postInvalidateOnAnimation();
         }
 
+        float getAppBarProgress() {
+            return appBarProgress;
+        }
+
         float getTotalScrollProgress() {
             int h = Math.max(1, getHeight());
             float extraListFactor = Math.min(0.45f, listScrollPx / (float) h);
@@ -1347,52 +1539,16 @@ public class LiquidGlassShowPageHelper {
             fullRect.set(0f, 0f, w, h);
             gradientScrimPaint.setShader(new LinearGradient(
                     0f, 0f, 0f, Math.max(1, h),
-                    new int[] { 0x200B0D14, 0x460B0D14, 0x6C0B0D14, 0x8C0B0D14 },
-                    new float[] { 0f, 0.30f, 0.62f, 1f },
+                    new int[] { 0x00000000, 0x80000000, 0xFF000000 },
+                    new float[] { 0f, 0.40f, 0.65f },
                     Shader.TileMode.CLAMP
             ));
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
-            canvas.drawColor(0xFF000000 | AMBIENT_BASE_RGB);
-            int w = getWidth();
-            int h = getHeight();
-            if (w <= 0 || h <= 0) return;
-
-            float extraListFactor = Math.min(0.45f, listScrollPx / (float) Math.max(1, h));
-            float totalScroll = Math.min(1f, Math.max(0f, appBarProgress * 0.85f + extraListFactor));
-
-            if (blurredPoster != null && !blurredPoster.isRecycled()) {
-                float imgAspect = blurredPoster.getWidth() / (float) Math.max(1, blurredPoster.getHeight());
-                float viewAspect = w / (float) h;
-                float drawW;
-                float drawH;
-                if (imgAspect > viewAspect) {
-                    drawH = h * 1.16f;
-                    drawW = drawH * imgAspect;
-                } else {
-                    drawW = w * 1.16f;
-                    drawH = drawW / Math.max(0.1f, imgAspect);
-                    if (drawH < h * 1.16f) {
-                        drawH = h * 1.16f;
-                        drawW = drawH * imgAspect;
-                    }
-                }
-                float left = (w - drawW) * 0.5f;
-                float baseTop = (h - drawH) * 0.30f;
-                float parallaxOffset = -totalScroll * LiquidGlassNavBarHelper.dpf(getContext(), 22f);
-                float top = Math.min(0f, Math.max(h - drawH, baseTop + parallaxOffset));
-                drawRect.set(left, top, left + drawW, top + drawH);
-
-                blurPaint.setAlpha(242);
-                canvas.drawBitmap(blurredPoster, null, drawRect, blurPaint);
-            }
-
-            int extraDarkAlpha = Math.round((0.08f + totalScroll * 0.28f) * 255f);
-            darkOverlayPaint.setColor(Color.argb(extraDarkAlpha, 11, 13, 20));
-            canvas.drawRect(fullRect, darkOverlayPaint);
-            canvas.drawRect(fullRect, gradientScrimPaint);
+            // Pure AMOLED black background behind the episode screen
+            canvas.drawColor(0xFF000000);
         }
     }
 }

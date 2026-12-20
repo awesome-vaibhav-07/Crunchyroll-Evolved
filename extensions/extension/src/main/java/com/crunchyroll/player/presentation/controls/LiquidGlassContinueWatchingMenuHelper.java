@@ -60,6 +60,7 @@ public class LiquidGlassContinueWatchingMenuHelper {
     private static final int ICON_PLAY = 5;
     private static final int ICON_SERIES = 6;
     private static final int ICON_PREFS = 7;
+    private static final int ICON_DOWNLOAD = 8;
 
     private static final WeakHashMap<Object, MenuBinding> menuBindings = new WeakHashMap<Object, MenuBinding>();
     private static final WeakHashMap<Object, Object> feedControllerByMenu = new WeakHashMap<Object, Object>();
@@ -598,6 +599,9 @@ public class LiquidGlassContinueWatchingMenuHelper {
         if (lower.contains("preference") || lower.contains("setting")) {
             return new MinimalMenuIconDrawable(ICON_PREFS, density);
         }
+        if (lower.contains("download")) {
+            return new MinimalMenuIconDrawable(ICON_DOWNLOAD, density);
+        }
         if (iconRes != null && iconRes != 0) {
             try {
                 Drawable d = ctx.getDrawable(iconRes);
@@ -763,6 +767,23 @@ public class LiquidGlassContinueWatchingMenuHelper {
                             cx + rOut * (float) Math.cos(r), cy + rOut * (float) Math.sin(r),
                             strokePaint);
                 }
+            } else if (type == ICON_DOWNLOAD) {
+                // Crisp minimal downward arrow + rounded bottom tray
+                canvas.drawLine(cx, cy - s * 0.30f, cx, cy + s * 0.14f, strokePaint);
+                Path arrow = new Path();
+                arrow.moveTo(cx - s * 0.18f, cy - s * 0.02f);
+                arrow.lineTo(cx, cy + s * 0.16f);
+                arrow.lineTo(cx + s * 0.18f, cy - s * 0.02f);
+                canvas.drawPath(arrow, strokePaint);
+
+                Path tray = new Path();
+                tray.moveTo(cx - s * 0.30f, cy + s * 0.16f);
+                tray.lineTo(cx - s * 0.30f, cy + s * 0.26f);
+                tray.quadTo(cx - s * 0.30f, cy + s * 0.31f, cx - s * 0.23f, cy + s * 0.31f);
+                tray.lineTo(cx + s * 0.23f, cy + s * 0.31f);
+                tray.quadTo(cx + s * 0.30f, cy + s * 0.31f, cx + s * 0.30f, cy + s * 0.26f);
+                tray.lineTo(cx + s * 0.30f, cy + s * 0.16f);
+                canvas.drawPath(tray, strokePaint);
             }
         }
 

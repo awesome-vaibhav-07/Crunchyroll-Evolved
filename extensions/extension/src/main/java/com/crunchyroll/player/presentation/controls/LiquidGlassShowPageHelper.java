@@ -548,7 +548,7 @@ public class LiquidGlassShowPageHelper {
             if (!Integer.valueOf(1).equals(child.getTag(TAG_EPISODE_STYLED))
                     || !(cachedKind instanceof Integer)
                     || ((Integer) cachedKind).intValue() != curKind
-                    || (curKind == KIND_TOOLBAR && !Integer.valueOf(1).equals(child.getTag(TAG_BULK_STYLED)))) {
+                    || (curKind == KIND_TOOLBAR && !hasStyledBulkPill(child))) {
                 styleEpisodeItemView(child);
             }
         }
@@ -822,52 +822,80 @@ public class LiquidGlassShowPageHelper {
         }
     }
 
+    private static boolean hasStyledBulkPill(View root) {
+        if (root == null) return false;
+        if (root.getClass().getName().contains("BulkDownloadButton")) {
+            return Integer.valueOf(1).equals(root.getTag(TAG_BULK_STYLED))
+                    && (root.getBackground() instanceof RippleDrawable || root.getBackground() instanceof CopperGlowDrawable);
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (hasStyledBulkPill(vg.getChildAt(i))) return true;
+            }
+        }
+        return false;
+    }
+
     private static void styleBulkDownloadButton(Context ctx, ViewGroup bulk) {
-        bulk.setBackgroundColor(Color.TRANSPARENT);
         bulk.setClipChildren(false);
         bulk.setClipToPadding(false);
         if (Build.VERSION.SDK_INT >= 21) bulk.setClipToOutline(false);
         clearInnerDarkBackgrounds(bulk, true);
 
-        // Locate statusTextView ("Download All") and download icon (ImageView / ProgressBar container)
-        TextView dlText = null;
-        View dlIcon = null;
-        for (int i = 0; i < bulk.getChildCount(); i++) {
-            View gc = bulk.getChildAt(i);
-            if (gc.getVisibility() != View.VISIBLE) continue;
-            if (gc instanceof TextView && dlText == null) {
-                dlText = (TextView) gc;
-            } else if ((gc instanceof ImageView || gc instanceof ProgressBar || gc instanceof FrameLayout) && dlIcon == null) {
-                dlIcon = gc;
-            }
+        // Style the entire BulkDownloadButton ("Download All" + download icon) as ONE cohesive
+        // curved orange-rimmed Liquid Glass stadium pill matching the circular Sort button.
+        float r = LiquidGlassNavBarHelper.dpf(ctx, 24f);
+        if (!(bulk.getBackground() instanceof RippleDrawable) && !(bulk.getBackground() instanceof CopperGlowDrawable)) {
+            bulk.setBackground(wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r));
         }
+        if (bulk instanceof android.widget.LinearLayout) {
+            ((android.widget.LinearLayout) bulk).setGravity(android.view.Gravity.CENTER_VERTICAL);
+        }
+        bulk.setMinimumHeight(LiquidGlassNavBarHelper.dp(ctx, 38f));
+        bulk.setPadding(
+                LiquidGlassNavBarHelper.dp(ctx, 16f),
+                LiquidGlassNavBarHelper.dp(ctx, 7f),
+                LiquidGlassNavBarHelper.dp(ctx, 12f),
+                LiquidGlassNavBarHelper.dp(ctx, 7f)
+        );
+
+        // Clear any leftover flat backgrounds on inner text/icon views so the curved glass pill shines cleanly
+        TextView dlText = findFirstTextView(bulk);
         if (dlText != null) {
-            if (Build.VERSION.SDK_INT >= 21) dlText.setClipToOutline(false);
-            float r = LiquidGlassNavBarHelper.dpf(ctx, 24f);
-            dlText.setBackground(wrapWithRipple(new CopperGlowDrawable(ctx, r, false), r));
+            dlText.setBackgroundColor(Color.TRANSPARENT);
+            dlText.setTextColor(0xFFF5F7FA);
             dlText.setSingleLine(true);
-            dlText.setGravity(android.view.Gravity.CENTER);
-            dlText.setMinimumHeight(LiquidGlassNavBarHelper.dp(ctx, 36f));
-            dlText.setPadding(
-                    LiquidGlassNavBarHelper.dp(ctx, 16f),
-                    LiquidGlassNavBarHelper.dp(ctx, 7f),
-                    LiquidGlassNavBarHelper.dp(ctx, 16f),
-                    LiquidGlassNavBarHelper.dp(ctx, 7f)
-            );
+            dlText.setGravity(android.view.Gravity.CENTER_VERTICAL);
             ViewGroup.LayoutParams tlp = dlText.getLayoutParams();
             if (tlp instanceof ViewGroup.MarginLayoutParams) {
-                int gap = LiquidGlassNavBarHelper.dp(ctx, 8f);
-                if (((ViewGroup.MarginLayoutParams) tlp).rightMargin < gap) {
-                    ((ViewGroup.MarginLayoutParams) tlp).rightMargin = gap;
-                    dlText.setLayoutParams(tlp);
+                int gap = LiquidGlassNavBarHelper.dp(ctx, 6f);
+                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) tlp;
+                if (mlp.rightMargin < gap) {
+                    mlp.rightMargin = gap;
+                    dlText.setLayoutParams(mlp);
                 }
             }
         }
-        if (dlIcon != null) {
-            if (Build.VERSION.SDK_INT >= 21) dlIcon.setClipToOutline(false);
-            applyCompactGlassCircle(ctx, dlIcon, 36f);
+        Object dlBtnObj = invokeAnyZeroArg(bulk, "getDownloadButton");
+        if (dlBtnObj instanceof View) {
+            View dlBtn = (View) dlBtnObj;
+            dlBtn.setBackgroundColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 21) dlBtn.setClipToOutline(false);
         }
         bulk.setTag(TAG_BULK_STYLED, 1);
+    }
+
+    private static TextView findFirstTextView(View root) {
+        if (root instanceof TextView) return (TextView) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                TextView found = findFirstTextView(vg.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void styleEpisodeChildren(final Context ctx, View root) {

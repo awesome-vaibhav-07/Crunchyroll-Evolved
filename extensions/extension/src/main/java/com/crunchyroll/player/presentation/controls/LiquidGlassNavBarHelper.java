@@ -620,11 +620,242 @@ public class LiquidGlassNavBarHelper {
             List<ImageView> icons = new ArrayList<ImageView>();
             collectViewsByType(toolbar, ImageView.class, icons);
             for (ImageView iv : icons) {
-                iv.setColorFilter(0xF2FFFFFF, PorterDuff.Mode.SRC_IN);
-                iv.setImageTintList(ColorStateList.valueOf(0xF2FFFFFF));
+                int tint = glassOn ? 0xF5FFF1E6 : 0xF2FFFFFF;
+                iv.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
+                iv.setImageTintList(ColorStateList.valueOf(tint));
+            }
+
+            if (glassOn) {
+                watchAndStyleRecentSearches(toolbar);
             }
         } catch (Throwable t) {
             android.util.Log.w(TAG, "applySearchToolbarLiquidGlass failed", t);
+        }
+    }
+
+    private static final int RECENT_ROOT_TAG_KEY = 0x7f0b7712;
+    private static final int RECENT_RV_TAG_KEY = 0x7f0b7713;
+    private static final int RECENT_ITEM_TAG_KEY = 0x7f0b7714;
+    private static final int RECENT_CLEAR_TAG_KEY = 0x7f0b7715;
+    private static final int RECENT_RV_ID = 0x7f0b0915;
+    private static final int RECENT_CLEAR_ID = 0x7f0b0215;
+    private static final int RECENT_TITLE_ID = 0x7f0b0913;
+    private static final int RECENT_REMOVE_ID = 0x7f0b091a;
+
+    private static void watchAndStyleRecentSearches(final ViewGroup toolbar) {
+        if (toolbar == null) return;
+        try {
+            final View root = toolbar.getRootView();
+            if (!(root instanceof ViewGroup)) return;
+            styleRecentSearchesInTree(root);
+            if (!Boolean.TRUE.equals(root.getTag(RECENT_ROOT_TAG_KEY))) {
+                root.setTag(RECENT_ROOT_TAG_KEY, Boolean.TRUE);
+                final ViewTreeObserver vto = root.getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    vto.addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                        @Override
+                        public void onGlobalLayout() {
+                            if (!isLiquidGlassEnabledCached()) return;
+                            ViewGroup active = (sActiveSearchRef != null) ? sActiveSearchRef.get() : null;
+                            if (active == null || !active.isAttachedToWindow()) return;
+                            styleRecentSearchesInTree(root);
+                        }
+                    });
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void styleRecentSearchesInTree(View node) {
+        if (node == null) return;
+        String cls = node.getClass().getName();
+        if (cls.contains("RecentSearchesLayout")) {
+            styleRecentSearchesLayout((ViewGroup) node);
+            return;
+        }
+        if (node instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) node;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                styleRecentSearchesInTree(vg.getChildAt(i));
+            }
+        }
+    }
+
+    private static void styleRecentSearchesLayout(final ViewGroup layout) {
+        if (layout == null) return;
+        final Context ctx = layout.getContext();
+        if (ctx == null) return;
+        try {
+            layout.setBackgroundColor(Color.TRANSPARENT);
+            layout.setClipChildren(false);
+            layout.setClipToPadding(false);
+
+            View clearView = layout.findViewById(RECENT_CLEAR_ID);
+            if (clearView instanceof TextView && !Boolean.TRUE.equals(clearView.getTag(RECENT_CLEAR_TAG_KEY))) {
+                clearView.setTag(RECENT_CLEAR_TAG_KEY, Boolean.TRUE);
+                TextView clearBtn = (TextView) clearView;
+                clearBtn.setTextColor(0xFFFF8A3D);
+                clearBtn.setAllCaps(false);
+                clearBtn.setTypeface(clearBtn.getTypeface(), Typeface.BOLD);
+                clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                clearBtn.setPadding(dp(ctx, 12), dp(ctx, 5), dp(ctx, 12), dp(ctx, 5));
+                GradientDrawable clearPill = new GradientDrawable();
+                clearPill.setShape(GradientDrawable.RECTANGLE);
+                clearPill.setCornerRadius(dpf(ctx, 14f));
+                clearPill.setColor(0x22F47521);
+                clearPill.setStroke(Math.max(1, dp(ctx, 0.9f)), 0x66F47521);
+                GradientDrawable clearMask = new GradientDrawable();
+                clearMask.setShape(GradientDrawable.RECTANGLE);
+                clearMask.setCornerRadius(dpf(ctx, 14f));
+                clearMask.setColor(0xFFFFFFFF);
+                clearBtn.setBackground(new android.graphics.drawable.RippleDrawable(
+                        ColorStateList.valueOf(0x30F47521), clearPill, clearMask));
+            }
+
+            View rvObj = layout.findViewById(RECENT_RV_ID);
+            if (rvObj instanceof ViewGroup) {
+                final ViewGroup rv = (ViewGroup) rvObj;
+                rv.setBackgroundColor(Color.TRANSPARENT);
+                rv.setClipToPadding(false);
+                rv.setClipChildren(false);
+                if (!Boolean.TRUE.equals(rv.getTag(RECENT_RV_TAG_KEY))) {
+                    rv.setTag(RECENT_RV_TAG_KEY, Boolean.TRUE);
+                    rv.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+                        @Override
+                        public void onChildViewAdded(View parent, View child) {
+                            if (isLiquidGlassEnabledCached()) {
+                                styleRecentSearchItem(ctx, child);
+                            }
+                        }
+
+                        @Override
+                        public void onChildViewRemoved(View parent, View child) {}
+                    });
+                    rv.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                        @Override
+                        public boolean onPreDraw() {
+                            if (!isLiquidGlassEnabledCached()) return true;
+                            for (int i = 0; i < rv.getChildCount(); i++) {
+                                View c = rv.getChildAt(i);
+                                if (!(c.getBackground() instanceof android.graphics.drawable.RippleDrawable)
+                                        || !Boolean.TRUE.equals(c.getTag(RECENT_ITEM_TAG_KEY))) {
+                                    styleRecentSearchItem(ctx, c);
+                                }
+                            }
+                            return true;
+                        }
+                    });
+                }
+                for (int i = 0; i < rv.getChildCount(); i++) {
+                    styleRecentSearchItem(ctx, rv.getChildAt(i));
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void styleRecentSearchItem(Context ctx, View itemView) {
+        if (itemView == null || ctx == null) return;
+        try {
+            float radius = dpf(ctx, 18f);
+            LiquidGlassRecentChipDrawable chipBg = new LiquidGlassRecentChipDrawable(ctx, radius);
+            GradientDrawable mask = new GradientDrawable();
+            mask.setShape(GradientDrawable.RECTANGLE);
+            mask.setCornerRadius(radius);
+            mask.setColor(0xFFFFFFFF);
+            itemView.setBackground(new android.graphics.drawable.RippleDrawable(
+                    ColorStateList.valueOf(0x2AF47521), chipBg, mask));
+            itemView.setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 6), dp(ctx, 6));
+            itemView.setMinimumHeight(dp(ctx, 42));
+            if (Build.VERSION.SDK_INT >= 21) {
+                itemView.setClipToOutline(false);
+            }
+
+            if (itemView instanceof ViewGroup) {
+                ViewGroup vg = (ViewGroup) itemView;
+                vg.setClipChildren(false);
+                vg.setClipToPadding(false);
+                if (vg instanceof LinearLayout) {
+                    ((LinearLayout) vg).setGravity(Gravity.CENTER_VERTICAL);
+                }
+                clearRecentItemInnerViews(ctx, vg);
+            }
+
+            View titleView = itemView.findViewById(RECENT_TITLE_ID);
+            if (titleView instanceof TextView) {
+                TextView tv = (TextView) titleView;
+                tv.setBackgroundColor(Color.TRANSPARENT);
+                tv.setTextColor(0xFFF5F7FA);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                tv.setGravity(Gravity.CENTER_VERTICAL);
+                tv.setPadding(dp(ctx, 2), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4));
+                RecentClockDrawable clock = new RecentClockDrawable(ctx);
+                int iconPx = dp(ctx, 16);
+                clock.setBounds(0, 0, iconPx, iconPx);
+                tv.setCompoundDrawablesRelative(clock, null, null, null);
+                tv.setCompoundDrawablePadding(dp(ctx, 9));
+            }
+
+            View removeView = itemView.findViewById(RECENT_REMOVE_ID);
+            if (removeView != null) {
+                int btnPx = dp(ctx, 28);
+                ViewGroup.LayoutParams rlp = removeView.getLayoutParams();
+                if (rlp != null) {
+                    rlp.width = btnPx;
+                    rlp.height = btnPx;
+                    if (rlp instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) rlp;
+                        mlp.leftMargin = dp(ctx, 4);
+                        mlp.rightMargin = dp(ctx, 2);
+                    }
+                    removeView.setLayoutParams(rlp);
+                }
+                int pad = dp(ctx, 6);
+                removeView.setPadding(pad, pad, pad, pad);
+                GradientDrawable circle = new GradientDrawable();
+                circle.setShape(GradientDrawable.OVAL);
+                circle.setColor(0x1EFFFFFF);
+                circle.setStroke(Math.max(1, dp(ctx, 0.8f)), 0x55F47521);
+                GradientDrawable circleMask = new GradientDrawable();
+                circleMask.setShape(GradientDrawable.OVAL);
+                circleMask.setColor(0xFFFFFFFF);
+                removeView.setBackground(new android.graphics.drawable.RippleDrawable(
+                        ColorStateList.valueOf(0x38F47521), circle, circleMask));
+                if (removeView instanceof ImageView) {
+                    ImageView iv = (ImageView) removeView;
+                    iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    iv.setColorFilter(0xE8F5F7FA, PorterDuff.Mode.SRC_IN);
+                    iv.setImageTintList(ColorStateList.valueOf(0xE8F5F7FA));
+                }
+            }
+            itemView.setTag(RECENT_ITEM_TAG_KEY, Boolean.TRUE);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void clearRecentItemInnerViews(Context ctx, ViewGroup root) {
+        int maxDivW = dp(ctx, 3f);
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View c = root.getChildAt(i);
+            int id = c.getId();
+            if (id == RECENT_REMOVE_ID) continue;
+            if (id == RECENT_TITLE_ID) {
+                c.setBackgroundColor(Color.TRANSPARENT);
+                continue;
+            }
+            // Hide legacy vertical divider bar separating query text and remove X button
+            ViewGroup.LayoutParams lp = c.getLayoutParams();
+            int w = (lp != null && lp.width > 0) ? lp.width : c.getWidth();
+            if (!(c instanceof TextView) && !(c instanceof ImageView) && !(c instanceof ViewGroup)) {
+                if (w > 0 && w <= maxDivW) {
+                    c.setVisibility(View.GONE);
+                    continue;
+                }
+                c.setBackgroundColor(Color.TRANSPARENT);
+                continue;
+            }
+            if (c instanceof ViewGroup) {
+                c.setBackgroundColor(Color.TRANSPARENT);
+                clearRecentItemInnerViews(ctx, (ViewGroup) c);
+            }
         }
     }
 
@@ -2290,30 +2521,34 @@ public class LiquidGlassNavBarHelper {
             lastH = h;
             if (w <= 0 || h <= 0) return;
 
+            // Warm dark obsidian glass matching Crunchyroll orange theme
             bodyPaint.setShader(new LinearGradient(
                     0f, 0f, 0f, h,
-                    new int[] { 0xB8212530, 0xCC161922, 0xD811131A },
+                    new int[] { 0xCC1E1814, 0xD8131112, 0xE60B0C10 },
                     new float[] { 0f, 0.52f, 1f },
                     Shader.TileMode.CLAMP
             ));
 
+            // Soft warm orange-amber caustic sheen across upper-left glass curve
             sheenPaint.setShader(new LinearGradient(
-                    0f, 0f, w * 0.42f, h * 0.72f,
-                    new int[] { 0x36FFFFFF, 0x10FFFFFF, 0x00FFFFFF },
-                    new float[] { 0f, 0.40f, 1f },
+                    0f, 0f, w * 0.45f, h * 0.78f,
+                    new int[] { 0x30FF9B54, 0x10F47521, 0x00F47521 },
+                    new float[] { 0f, 0.42f, 1f },
                     Shader.TileMode.CLAMP
             ));
 
+            // Glowing Crunchyroll orange rim border
             outerRimPaint.setShader(new LinearGradient(
                     0f, 0f, w * 0.50f, h,
-                    new int[] { 0xCCFFFFFF, 0x3CFFFFFF, 0x70FFFFFF },
+                    new int[] { 0xECF47521, 0x6CE06318, 0xBCF47521 },
                     new float[] { 0f, 0.52f, 1f },
                     Shader.TileMode.CLAMP
             ));
 
+            // Subtle warm inner specular lip
             innerRimPaint.setShader(new LinearGradient(
                     0f, 0f, 0f, h,
-                    new int[] { 0x48FFFFFF, 0x0AFFFFFF, 0x22FFFFFF },
+                    new int[] { 0x48FFB078, 0x0CF47521, 0x26F47521 },
                     new float[] { 0f, 0.45f, 1f },
                     Shader.TileMode.CLAMP
             ));
@@ -2338,19 +2573,19 @@ public class LiquidGlassNavBarHelper {
             canvas.drawRoundRect(boundsRect, r, r, shadowPaint);
             canvas.restoreToCount(shadowSave);
 
-            // Smoky dark glass pill body + top diagonal caustic reflection
+            // Smoky warm obsidian glass pill body + diagonal orange caustic sheen
             canvas.drawRoundRect(boundsRect, r, r, bodyPaint);
             canvas.drawRoundRect(boundsRect, r, r, sheenPaint);
 
             // Inner specular lip
-            float inset = dpf(ctx, 1.15f);
+            float inset = dpf(ctx, 1.2f);
             innerRect.set(boundsRect.left + inset, boundsRect.top + inset, boundsRect.right - inset, boundsRect.bottom - inset);
             float innerR = Math.max(4f, r - inset);
-            innerRimPaint.setAlpha(Math.round(180f + focusProgress * 65f));
+            innerRimPaint.setAlpha(Math.round(170f + focusProgress * 80f));
             canvas.drawRoundRect(innerRect, innerR, innerR, innerRimPaint);
 
-            // Crisp glossy silver-white outer border (brightens gently when active/focused)
-            float strokeHalf = dpf(ctx, 0.6f);
+            // Crisp luminous orange outer border (brightens gently when active/focused)
+            float strokeHalf = dpf(ctx, 0.65f);
             innerRect.set(boundsRect.left + strokeHalf, boundsRect.top + strokeHalf, boundsRect.right - strokeHalf, boundsRect.bottom - strokeHalf);
             outerRimPaint.setAlpha(Math.round(205f + focusProgress * 50f));
             canvas.drawRoundRect(innerRect, r - strokeHalf, r - strokeHalf, outerRimPaint);
@@ -2361,6 +2596,124 @@ public class LiquidGlassNavBarHelper {
 
         @Override
         public void setColorFilter(android.graphics.ColorFilter colorFilter) {}
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    private static class LiquidGlassRecentChipDrawable extends Drawable {
+        private final float radius;
+        private final float inset;
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+
+        LiquidGlassRecentChipDrawable(Context ctx, float radiusPx) {
+            this.radius = radiusPx;
+            float strokeW = dpf(ctx, 0.95f);
+            float glowW = dpf(ctx, 2.0f);
+            this.inset = glowW * 0.5f + dpf(ctx, 0.25f);
+
+            fillPaint.setStyle(Paint.Style.FILL);
+            sheenPaint.setStyle(Paint.Style.FILL);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(strokeW);
+            glowPaint.setStyle(Paint.Style.STROKE);
+            glowPaint.setStrokeWidth(glowW);
+        }
+
+        @Override
+        protected void onBoundsChange(android.graphics.Rect b) {
+            super.onBoundsChange(b);
+            if (b.width() <= 0 || b.height() <= 0) return;
+            rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset);
+            fillPaint.setShader(new LinearGradient(
+                    0f, rect.top, 0f, rect.bottom,
+                    new int[] { 0xD81A1716, 0xE60E0F14 },
+                    new float[] { 0f, 1f },
+                    Shader.TileMode.CLAMP
+            ));
+            sheenPaint.setShader(new LinearGradient(
+                    rect.left, rect.top, rect.left + rect.width() * 0.35f, rect.bottom,
+                    new int[] { 0x1CF47521, 0x06FFFFFF, 0x00000000 },
+                    new float[] { 0f, 0.45f, 1f },
+                    Shader.TileMode.CLAMP
+            ));
+            rimPaint.setShader(new LinearGradient(
+                    0f, rect.top, 0f, rect.bottom,
+                    new int[] { 0x9EF47521, 0x38C87A48, 0x6EF47521 },
+                    new float[] { 0f, 0.5f, 1f },
+                    Shader.TileMode.CLAMP
+            ));
+            glowPaint.setShader(new LinearGradient(
+                    0f, rect.top, 0f, rect.bottom,
+                    new int[] { 0x26F47521, 0x0AF47521, 0x1EF47521 },
+                    new float[] { 0f, 0.5f, 1f },
+                    Shader.TileMode.CLAMP
+            ));
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            float w = rect.width();
+            float h = rect.height();
+            if (w <= 0f || h <= 0f) return;
+            float r = Math.min(radius, Math.min(w, h) * 0.5f);
+            canvas.drawRoundRect(rect, r, r, fillPaint);
+            canvas.drawRoundRect(rect, r, r, sheenPaint);
+            canvas.drawRoundRect(rect, r, r, glowPaint);
+            canvas.drawRoundRect(rect, r, r, rimPaint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {}
+
+        @Override
+        public void setColorFilter(android.graphics.ColorFilter colorFilter) {}
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    private static class RecentClockDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        RecentClockDrawable(Context ctx) {
+            paint.setColor(0xDDF47521);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.4f, dpf(ctx, 1.45f)));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float s = Math.min(b.width(), b.height());
+            if (s <= 0f) return;
+            float cx = b.exactCenterX();
+            float cy = b.exactCenterY();
+            float r = s * 0.40f;
+            canvas.drawCircle(cx, cy, r, paint);
+            canvas.drawLine(cx, cy - r * 0.48f, cx, cy + r * 0.06f, paint);
+            canvas.drawLine(cx, cy + r * 0.06f, cx + r * 0.36f, cy + r * 0.24f, paint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(android.graphics.ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+        }
 
         @Override
         public int getOpacity() {

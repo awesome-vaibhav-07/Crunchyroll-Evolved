@@ -23,7 +23,8 @@ private val removePosterClasses = removeBeforeExtend(
     "Ler0/g;",
     "Ljs0/m;",
     "Lxs0/m;",
-    "Lyv0/g;"
+    "Lyv0/g;",
+    "Lcom/ellation/crunchyroll/ui/badges/CardBadgesKt;"
 )
 
 @Suppress("unused")

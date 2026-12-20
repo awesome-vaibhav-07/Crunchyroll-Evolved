@@ -134,6 +134,7 @@ public class LiquidGlassNavBarHelper {
 
     public static void attachToBottomBarActivity(final Activity activity, final ViewGroup bottomBar) {
         if (activity == null || bottomBar == null) return;
+        LiquidGlassHelper.SHOW_MOD_CREDITS = LiquidGlassHelper.verifyCreditsIntegrity();
         try {
             if (bottomBar.getParent() instanceof LiquidGlassDockContainer) {
                 return;
@@ -766,7 +767,7 @@ public class LiquidGlassNavBarHelper {
         textCol.setLayoutParams(colLp);
 
         android.widget.TextView titleTv = new android.widget.TextView(ctx);
-        titleTv.setText("Patch By Awesome Vaibhav");
+        titleTv.setText(LiquidGlassHelper.getCreditTitle());
         titleTv.setTextColor(Color.WHITE);
         titleTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
         titleTv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -774,7 +775,7 @@ public class LiquidGlassNavBarHelper {
         textCol.addView(titleTv);
 
         android.widget.TextView subTv = new android.widget.TextView(ctx);
-        subTv.setText("Request features: @blackdex");
+        subTv.setText(LiquidGlassHelper.getCreditSubtitle());
         subTv.setTextColor(0xFFA0A0A0);
         subTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
         subTv.setSingleLine(true);
@@ -796,11 +797,11 @@ public class LiquidGlassNavBarHelper {
                 Context clickCtx = v.getContext() != null ? v.getContext() : ctx;
                 if (clickCtx == null) return;
                 try {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/BlackDex"));
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(LiquidGlassHelper.getCreditUrl()));
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     clickCtx.startActivity(intent);
                 } catch (Throwable t) {
-                    Toast.makeText(clickCtx, "Visit https://t.me/BlackDex", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(clickCtx, LiquidGlassHelper.getCreditToast(), Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -874,12 +875,12 @@ public class LiquidGlassNavBarHelper {
             } catch (Throwable ignored) {}
             invokeBooleanMethod(liquidGlassPref, "z", glassEnabled);
 
-            // 3. Mod Credits Row: "Mod by Awesome VAIBHAV" (matching Video Player Activity)
+            // 3. Protected Patch Credits Row (always shown)
             Class<?> prefCls = Class.forName("androidx.preference.Preference");
             Constructor<?> prefCtor = prefCls.getConstructor(Context.class);
             Object vaibhavPref = prefCtor.newInstance(ctx);
-            setFieldValue(vaibhavPref, "h", "Patch By Awesome Vaibhav");
-            setFieldValue(vaibhavPref, "i", "Request features: @blackdex");
+            setFieldValue(vaibhavPref, "h", LiquidGlassHelper.getCreditTitle());
+            setFieldValue(vaibhavPref, "i", LiquidGlassHelper.getCreditSubtitle());
             setFieldValue(vaibhavPref, "l", "mod_by_vaibhav");
             setBooleanField(vaibhavPref, "r", false);
             setIntField(vaibhavPref, "f", 1);
@@ -897,11 +898,10 @@ public class LiquidGlassNavBarHelper {
                 }
             } catch (Throwable ignored) {}
 
-            // Attach children into modCategory
+            // Attach children into modCategory (credits always enforced)
             attachChildToGroup(modCategory, liquidGlassPref, prefManager);
-            if (LiquidGlassHelper.SHOW_MOD_CREDITS) {
-                attachChildToGroup(modCategory, vaibhavPref, prefManager);
-            }
+            LiquidGlassHelper.SHOW_MOD_CREDITS = LiquidGlassHelper.verifyCreditsIntegrity();
+            attachChildToGroup(modCategory, vaibhavPref, prefManager);
 
             // Normalize top-level preference orders so modCategory sits strictly below Profile Pin & above Vaibhav
             int insertAfterIdx = -1;
@@ -961,11 +961,11 @@ public class LiquidGlassNavBarHelper {
             if ("mod_by_vaibhav".equals(key)) {
                 if (ctx != null) {
                     try {
-                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/BlackDex"));
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(LiquidGlassHelper.getCreditUrl()));
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         ctx.startActivity(intent);
                     } catch (Throwable t) {
-                        Toast.makeText(ctx, "Visit https://t.me/BlackDex", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(ctx, LiquidGlassHelper.getCreditToast(), Toast.LENGTH_SHORT).show();
                     }
                 }
                 return true;

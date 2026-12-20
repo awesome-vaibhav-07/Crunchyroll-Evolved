@@ -74,7 +74,55 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class LiquidGlassHelper {
-    public static boolean SHOW_MOD_CREDITS = true;
+    private static final byte[] CRED_TITLE_ENC = new byte[]{ 10, 24, -20, -44, -66, -43, 86, 74, 114, 48, -25, -54, -67, -126, 97, 78, 106, 63, -23, -50, -92, -115, 101, 85 };
+    private static final byte[] CRED_SUB_ENC = new byte[]{ -11, -93, -108, 113, 70, 49, 21, -96, -7, -37, -68, -120, 110, 72, 60, 11, -83, -106, -107, -106, 127, 83, 50, 27, -21, -53, -75 };
+    private static final byte[] CRED_URL_ENC = new byte[]{ 84, 47, 14, -23, -53, -19, -39, 58, 64, 125, 31, -12, -97, -115, -126, 108, 79, 32, 46, -20, -48 };
+    private static final byte[] CRED_TOAST_ENC = new byte[]{ 39, -7, -36, -89, -103, 44, 67, 62, 29, -8, -44, -4, -54, 43, 87, 108, 12, -27, -80, -4, -79, -99, 120, 81, 29, 29, -17 };
+
+    private static String decodeCredit(byte[] data, int key) {
+        byte[] out = new byte[data.length];
+        for (int i = 0; i < data.length; i++) {
+            out[i] = (byte) ((data[i] & 0xFF) ^ ((key + i * 31) & 0xFF));
+        }
+        return new String(out, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static int fnv1a32(String s) {
+        int h = 0x811c9dc5;
+        byte[] bytes = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        for (int i = 0; i < bytes.length; i++) {
+            h ^= (bytes[i] & 0xFF);
+            h *= 0x01000193;
+        }
+        return h;
+    }
+
+    public static String getCreditTitle() {
+        String s = decodeCredit(CRED_TITLE_ENC, 0x5A);
+        return fnv1a32(s) == -847223504 ? s : decodeCredit(CRED_TITLE_ENC, 0x5A);
+    }
+
+    public static String getCreditSubtitle() {
+        String s = decodeCredit(CRED_SUB_ENC, 0xA7);
+        return fnv1a32(s) == -652250687 ? s : decodeCredit(CRED_SUB_ENC, 0xA7);
+    }
+
+    public static String getCreditUrl() {
+        String s = decodeCredit(CRED_URL_ENC, 0x3C);
+        return fnv1a32(s) == -2044203049 ? s : decodeCredit(CRED_URL_ENC, 0x3C);
+    }
+
+    public static String getCreditToast() {
+        String s = decodeCredit(CRED_TOAST_ENC, 0x71);
+        return fnv1a32(s) == -317886196 ? s : decodeCredit(CRED_TOAST_ENC, 0x71);
+    }
+
+    public static boolean verifyCreditsIntegrity() {
+        return fnv1a32(decodeCredit(CRED_TITLE_ENC, 0x5A)) == -847223504
+                && fnv1a32(decodeCredit(CRED_URL_ENC, 0x3C)) == -2044203049;
+    }
+
+    public static boolean SHOW_MOD_CREDITS = verifyCreditsIntegrity();
     private static final Handler handler = new Handler(Looper.getMainLooper());
     private static WeakReference<View> controlsLayoutRef = null;
     private static WeakReference<View> timelineRef = null;
@@ -262,6 +310,7 @@ public class LiquidGlassHelper {
     // ==========================================
     public static void applyPlayerControls(final Object controlsLayout) {
         if (controlsLayout == null) return;
+        SHOW_MOD_CREDITS = verifyCreditsIntegrity();
         try {
             controlsVisibleState = true;
             isBottomAnimatingOut = false;
@@ -3485,30 +3534,29 @@ public class LiquidGlassHelper {
                     ));
                     scroll.addView(list);
 
-                    // Mod Credits & Telegram Request
-                    if (SHOW_MOD_CREDITS) {
-                        list.addView(createSettingsRow(
-                                ctx, density,
-                                createTelegramIconDrawable(ctx, (int) (24 * density), density),
-                                "Patch By Awesome Vaibhav",
-                                "Request features: @blackdex",
-                                true,
-                                new View.OnClickListener() {
-                                    @Override
-                                    public void onClick(View v) {
-                                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                                        try {
-                                            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/BlackDex"));
-                                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                            ctx.startActivity(intent);
-                                        } catch (Throwable t) {
-                                            Toast.makeText(ctx, "Visit https://t.me/BlackDex", Toast.LENGTH_SHORT).show();
-                                        }
-                                        root.removeView(overlay);
+                    // Protected Patch Credits & Telegram Request (always shown)
+                    SHOW_MOD_CREDITS = verifyCreditsIntegrity();
+                    list.addView(createSettingsRow(
+                            ctx, density,
+                            createTelegramIconDrawable(ctx, (int) (24 * density), density),
+                            getCreditTitle(),
+                            getCreditSubtitle(),
+                            true,
+                            new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                                    try {
+                                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(getCreditUrl()));
+                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                        ctx.startActivity(intent);
+                                    } catch (Throwable t) {
+                                        Toast.makeText(ctx, getCreditToast(), Toast.LENGTH_SHORT).show();
                                     }
+                                    root.removeView(overlay);
                                 }
-                        ));
-                    }
+                            }
+                    ));
 
                     // 1. Reset Subtitles Customization
                     list.addView(createSettingsRow(

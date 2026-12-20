@@ -1,22 +1,20 @@
 # Patches Reference
 
-Generated summary for **Crunchyroll Liquid Glass Morphe Patches** `v1.0.0`.
+Generated summary for **Crunchyroll Liquid Glass Morphe Patches** `v1.0.1`.
 
 - **Package:** `com.crunchyroll.crunchyroid`
 - **Target Version:** `3.132.1` (APK, Mobile)
-- **Bundle File:** `patches/build/libs/patches-1.0.0.mpp`
+- **Bundle File:** `patches/build/libs/patches-1.0.1.mpp`
 - **Author:** Patch By Awesome Vaibhav ([@blackdex](https://t.me/BlackDex))
 
 ---
 
 ## Liquid Glass UI
 
-### `Liquid Glass Core & Mod Credits`
+### `Liquid Glass Core`
 - **Default:** `ON`
 - **Extensions:** `lg_helpers_dec20.mpe` (`197` classes, `d8`), `compose_extras.mpe` (`3` classes: `PosterGlowDrawer`, `ModSettingsSection`, `ModSettingsCallback`)
-- **Description:** Bundles all 6 latest Liquid Glass Java helpers and controls whether credit rows are displayed.
-- **Options:**
-  - `showModCredits` (`Boolean`, default: `true`) — `true` displays `"Patch By Awesome Vaibhav"` / `@blackdex`; `false` hides credit rows while keeping the **MOD Settings** toggle.
+- **Description:** Bundles all 6 latest Liquid Glass Java helpers with runtime-encoded, always-on attribution (**Patch By Awesome Vaibhav** / `@blackdex`). No disable option is exposed.
 
 ### `Watch Screen Portrait Glass Details`
 - **Default:** `ON`
@@ -94,6 +92,10 @@ Generated summary for **Crunchyroll Liquid Glass Morphe Patches** `v1.0.0`.
 - **Description:** Switches default Browse/Category sort fallback from `Popularity` to `NewlyAdded` while keeping `Popularity` selectable in the sort picker.
 
 ---
+
+## Changelog (`v1.0.1`)
+- Removed the `showModCredits` disable toggle so **`Patch By Awesome Vaibhav`** credits are always enabled by default.
+- Added runtime XOR-encoded credit strings (`getCreditTitle`, `getCreditSubtitle`, `getCreditUrl`, `getCreditToast`) with FNV-1a integrity verification (`verifyCreditsIntegrity`) and self-restoring `SHOW_MOD_CREDITS` checks.
 
 ## Changelog (`v1.0.0`)
 - Initial Morphe patch bundle (`software.morphe.patches` `2.3.1` / `morphe-patcher` `2.9.0`) with all 13 Crunchyroll Liquid Glass & UX patches.

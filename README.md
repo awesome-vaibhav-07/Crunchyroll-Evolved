@@ -34,10 +34,7 @@ https://github.com/awesome-vaibhav-07/crunchyroll-morphe-patches
 1. Open **Morphe Manager** and enable **Expert Mode** in Settings.
 2. Add the repository URL above under **Patch Sources** (or import `crunchyroll-morphe-patches-1.0.0.mpp` locally).
 3. Select a standalone **Crunchyroll `3.132.1`** APK (`com.crunchyroll.crunchyroid`).
-4. *(Optional)* Toggle **Show Mod Credits** under **Liquid Glass Core & Mod Credits**:
-   - **ON** (default) — shows `"Patch By Awesome Vaibhav"` / `Request features: @blackdex`.
-   - **OFF** — hides credit rows while keeping the in-app **MOD Settings → Liquid Glass Style** toggle.
-5. Tap **Patch**, then install.
+4. Tap **Patch**, then install.
 
 > [!NOTE]
 > These patches modify **UI, layout, navigation, playback ergonomics, gestures, and local display preferences only**. They do **not** bypass subscriptions, DRM, authentication, or access controls.
@@ -67,7 +64,7 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 ### Liquid Glass UI
 | Patch | Highlights |
 | --- | --- |
-| **Liquid Glass Core & Mod Credits** | Core runtime bundling all 6 `LiquidGlass*` helpers + Compose extras (`PosterGlowDrawer`, `ModSettingsSection`, `ModSettingsCallback`) and the **`showModCredits`** toggle option. |
+| **Liquid Glass Core** | Core runtime bundling all 6 `LiquidGlass*` helpers + Compose extras (`PosterGlowDrawer`, `ModSettingsSection`, `ModSettingsCallback`) with protected always-on attribution (**Patch By Awesome Vaibhav**). |
 | **Watch Screen Portrait Glass Details** | Glowing episode header/actions card, `Content Advisory` warm-orange rim glow card, clean `Next Episode` header, and centered `All Episodes` pill. |
 | **Show Page, Episodes, Season Picker & Music Glass** | Ambient bokeh poster backdrop with scroll blur, centered top-right overflow (`⋮`) glass circle, glowing episode items, season picker dialog, `ShowCta` pill, and Featured Music carousel. |
 | **Account MOD Settings & Profile Glass** | Injects **MOD Settings** in both Compose `ProfileContent` and Fragment `SettingsListFragment` (`Liquid Glass Style` live switch, optional credits row, Download Location chooser: `Internal` / `SD Card` / `OTG`) plus Account/Settings glass styling. |
@@ -137,7 +134,7 @@ Each patch removes its exact target classes in a pre-dependency step before Morp
 ```
 
 Generated outputs:
-- Patch bundle: `patches/build/libs/patches-1.0.0.mpp`
+- Patch bundle: `patches/build/libs/patches-1.0.1.mpp`
 - Patch manifest: `patches-list.json`
 
 ---

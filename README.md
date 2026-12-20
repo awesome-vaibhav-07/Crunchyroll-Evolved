@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="patches-bundle.png" alt="Crunchyroll Liquid Glass Morphe Patches" width="128" height="128" />
+  <img src="patches-bundle.png" alt="Crunchyroll Evolved" width="128" height="128" />
 </p>
 
-# Crunchyroll Liquid Glass — Morphe Patches
+# Crunchyroll Evolved — Morphe Patches
 
 <p align="center">
   <strong>A complete, modular <a href="https://github.com/MorpheApp/morphe-patcher">Morphe</a> patch bundle bringing the Liquid Glass UI redesign, redesigned video player, custom playback speed &amp; gestures, Downloads tab, and UX polish to Crunchyroll Android.</strong>
@@ -21,14 +21,14 @@
 
 ## Add to Morphe Manager
 
-<a href="https://morphe.software/add-source?github=awesome-vaibhav-07/crunchyroll_Liquid_Glass_Style_Morphe_patch">
+<a href="https://morphe.software/add-source?github=awesome-vaibhav-07/Crunchyroll-Evolved">
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 
 Or manually add this URL in Morphe Manager under **Patch Sources**:
 
 ```text
-https://github.com/awesome-vaibhav-07/crunchyroll_Liquid_Glass_Style_Morphe_patch
+https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved
 ```
 
 1. Open **Morphe Manager** and enable **Expert Mode** in Settings.

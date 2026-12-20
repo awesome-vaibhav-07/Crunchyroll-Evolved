@@ -1,6 +1,6 @@
 # Patches Reference
 
-Generated summary for **Crunchyroll Liquid Glass Morphe Patches** `v1.0.0`.
+Generated summary for **Crunchyroll Evolved** `v1.0.0`.
 
 - **Package:** `com.crunchyroll.crunchyroid`
 - **Target Version:** `3.132.1` (APK, Mobile)

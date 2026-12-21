@@ -1,0 +1,37 @@
+name: PR Build Check
+
+on:
+  pull_request:
+    branches:
+      - main
+      - dev
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & verify extension pack
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build patches
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :patches:buildAndroid --no-daemon
+
+      - name: Verify lg_helpers_dec20.mpe matches compiled extension.mpe
+        run: |
+          if ! cmp -s extensions/extension/build/morphe/extensions/extension.mpe patches/src/main/resources/extensions/lg_helpers_dec20.mpe; then
+            echo "::error::patches/src/main/resources/extensions/lg_helpers_dec20.mpe is out of sync with extensions/extension/build/morphe/extensions/extension.mpe"
+            exit 1
+          fi
+          echo "lg_helpers_dec20.mpe matches compiled extension.mpe."

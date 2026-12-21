@@ -43,8 +43,27 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class LiquidGlassContinueWatchingMenuHelper {
+    private static final ConcurrentHashMap<String, Class<?>> CLASS_CACHE = new ConcurrentHashMap<String, Class<?>>();
+    private static final Class<?> MISSING_CLASS = Void.class;
+    private static final int[] TEMP_LOC = new int[2];
+
+    private static Class<?> getCachedClass(String className) {
+        Class<?> cached = CLASS_CACHE.get(className);
+        if (cached != null) {
+            return cached == MISSING_CLASS ? null : cached;
+        }
+        try {
+            Class<?> resolved = Class.forName(className);
+            CLASS_CACHE.put(className, resolved);
+            return resolved;
+        } catch (Throwable ignored) {
+            CLASS_CACHE.put(className, MISSING_CLASS);
+            return null;
+        }
+    }
 
     private static final String PREF_CW_DISMISSED = "lg_cw_dismissed_prefs";
     private static final String KEY_DISMISSED_IDS = "dismissed_ep_keys_v2";
@@ -91,12 +110,14 @@ public class LiquidGlassContinueWatchingMenuHelper {
         }
         if (cachedAppContext != null) return cachedAppContext;
         try {
-            Class<?> atClass = Class.forName("android.app.ActivityThread");
-            Method currentApp = atClass.getMethod("currentApplication");
-            Object app = currentApp.invoke(null);
-            if (app instanceof Context) {
-                cachedAppContext = (Context) app;
-                return cachedAppContext;
+            Class<?> atClass = getCachedClass("android.app.ActivityThread");
+            if (atClass != null) {
+                Method currentApp = atClass.getMethod("currentApplication");
+                Object app = currentApp.invoke(null);
+                if (app instanceof Context) {
+                    cachedAppContext = (Context) app;
+                    return cachedAppContext;
+                }
             }
         } catch (Throwable ignored) {}
         return null;
@@ -298,7 +319,7 @@ public class LiquidGlassContinueWatchingMenuHelper {
         card.measure(widthSpec, heightSpec);
         int popupH = card.getMeasuredHeight();
 
-        int[] anchorLoc = new int[2];
+        int[] anchorLoc = TEMP_LOC;
         anchor.getLocationInWindow(anchorLoc);
         int anchorW = anchor.getWidth();
         int anchorH = anchor.getHeight();
@@ -473,14 +494,15 @@ public class LiquidGlassContinueWatchingMenuHelper {
 
             // Return an unshown androidx.appcompat.widget.b1/a1 dummy so callers never NPE
             try {
-                Class<?> popCls;
-                try {
-                    popCls = Class.forName("androidx.appcompat.widget.b1");
-                } catch (Throwable ignored) {
-                    popCls = Class.forName("androidx.appcompat.widget.a1");
+                Class<?> popCls = getCachedClass("androidx.appcompat.widget.b1");
+                if (popCls == null) {
+                    popCls = getCachedClass("androidx.appcompat.widget.a1");
                 }
-                Constructor<?> c = popCls.getConstructor(Context.class, View.class);
-                return c.newInstance(ctx, anchor);
+                if (popCls != null) {
+                    Constructor<?> c = popCls.getConstructor(Context.class, View.class);
+                    return c.newInstance(ctx, anchor);
+                }
+                return null;
             } catch (Throwable ignored) {
                 return null;
             }
@@ -842,40 +864,42 @@ public class LiquidGlassContinueWatchingMenuHelper {
                     Object panel = getCardPanel(binding.cardModel);
                     if (uvI != null && panel != null) {
                         String panelId = (String) invokeNoArg(panel, "getId");
-                        try {
-                            Class<?> hl0 = Class.forName("an0.q0");
+                        Class<?> hl0 = getCachedClass("an0.q0");
+                        Class<?> ro0aClass = getCachedClass("rq0.a");
+                        Class<?> th0 = getCachedClass("aj0.a");
+                        Class<?> uvaClass = getCachedClass("iw.a");
+                        if (hl0 != null && ro0aClass != null && th0 != null && uvaClass != null) {
                             String epId = (String) hl0.getMethod("a", panel.getClass()).invoke(null, panel);
-                            Class<?> ro0aClass = Class.forName("rq0.a");
                             Constructor<?> ro0Ctor = ro0aClass.getConstructor(String.class, String.class);
                             Object ro0Obj = ro0Ctor.newInstance(panelId, epId);
                             List<?> batch = Collections.singletonList(ro0Obj);
 
-                            Class<?> th0 = Class.forName("aj0.a");
                             Object tracking = th0.getMethod("a", panel.getClass()).invoke(null, panel);
 
-                            Class<?> uvaClass = Class.forName("iw.a");
                             Constructor<?> uvaCtor = uvaClass.getConstructors()[0];
                             Object uvA = uvaCtor.newInstance(batch, tracking);
                             Method c2 = uvI.getClass().getMethod("c2", uvaClass);
                             c2.invoke(uvI, uvA);
                             invoked = true;
-                        } catch (Throwable ignored) {
-                            Class<?> hl0 = Class.forName("hl0.m0");
-                            String epId = (String) hl0.getMethod("a", panel.getClass()).invoke(null, panel);
-                            Class<?> ro0aClass = Class.forName("ro0.a");
-                            Constructor<?> ro0Ctor = ro0aClass.getConstructor(String.class, String.class);
-                            Object ro0Obj = ro0Ctor.newInstance(panelId, epId);
-                            List<?> batch = Collections.singletonList(ro0Obj);
+                        } else {
+                            hl0 = getCachedClass("hl0.m0");
+                            ro0aClass = getCachedClass("ro0.a");
+                            th0 = getCachedClass("th0.a");
+                            uvaClass = getCachedClass("uv.a");
+                            if (hl0 != null && ro0aClass != null && th0 != null && uvaClass != null) {
+                                String epId = (String) hl0.getMethod("a", panel.getClass()).invoke(null, panel);
+                                Constructor<?> ro0Ctor = ro0aClass.getConstructor(String.class, String.class);
+                                Object ro0Obj = ro0Ctor.newInstance(panelId, epId);
+                                List<?> batch = Collections.singletonList(ro0Obj);
 
-                            Class<?> th0 = Class.forName("th0.a");
-                            Object tracking = th0.getMethod("a", panel.getClass()).invoke(null, panel);
+                                Object tracking = th0.getMethod("a", panel.getClass()).invoke(null, panel);
 
-                            Class<?> uvaClass = Class.forName("uv.a");
-                            Constructor<?> uvaCtor = uvaClass.getConstructors()[0];
-                            Object uvA = uvaCtor.newInstance(batch, tracking);
-                            Method k2 = uvI.getClass().getMethod("k2", uvaClass);
-                            k2.invoke(uvI, uvA);
-                            invoked = true;
+                                Constructor<?> uvaCtor = uvaClass.getConstructors()[0];
+                                Object uvA = uvaCtor.newInstance(batch, tracking);
+                                Method k2 = uvI.getClass().getMethod("k2", uvaClass);
+                                k2.invoke(uvI, uvA);
+                                invoked = true;
+                            }
                         }
                     }
                 }
@@ -1186,10 +1210,24 @@ public class LiquidGlassContinueWatchingMenuHelper {
 
             Object panel = null;
             try {
-                panel = Class.forName("vm.c").getMethod("a", Class.forName("lm.c")).invoke(null, bmF);
+                Class<?> vmC = getCachedClass("vm.c");
+                Class<?> lmC = getCachedClass("lm.c");
+                if (vmC != null && lmC != null) {
+                    panel = vmC.getMethod("a", lmC).invoke(null, bmF);
+                } else {
+                    Class<?> lmB = getCachedClass("lm.b");
+                    Class<?> bmC = getCachedClass("bm.c");
+                    if (lmB != null && bmC != null) {
+                        panel = lmB.getMethod("a", bmC).invoke(null, bmF);
+                    }
+                }
             } catch (Throwable ignored) {
                 try {
-                    panel = Class.forName("lm.b").getMethod("a", Class.forName("bm.c")).invoke(null, bmF);
+                    Class<?> lmB = getCachedClass("lm.b");
+                    Class<?> bmC = getCachedClass("bm.c");
+                    if (lmB != null && bmC != null) {
+                        panel = lmB.getMethod("a", bmC).invoke(null, bmF);
+                    }
                 } catch (Throwable ignored2) {}
             }
             if (panel != null) {
@@ -1220,12 +1258,11 @@ public class LiquidGlassContinueWatchingMenuHelper {
     private static Object cloneFmBWatched(Object fmB, Object bmF, long durSec) {
         try {
             long playhead = (durSec > 0L) ? durSec : 1L;
-            Class<?> fCls;
-            try {
-                fCls = Class.forName("lm.f");
-            } catch (Throwable ignored) {
-                fCls = Class.forName("bm.f");
+            Class<?> fCls = getCachedClass("lm.f");
+            if (fCls == null) {
+                fCls = getCachedClass("bm.f");
             }
+            if (fCls == null) return null;
             Constructor<?> ctor = fmB.getClass().getConstructor(
                     fCls, long.class, boolean.class, boolean.class);
             return ctor.newInstance(bmF, playhead, Boolean.TRUE, Boolean.FALSE);

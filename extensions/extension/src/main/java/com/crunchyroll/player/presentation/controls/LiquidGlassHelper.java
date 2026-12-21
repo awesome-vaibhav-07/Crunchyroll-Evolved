@@ -629,7 +629,6 @@ public class LiquidGlassHelper {
                         TextView tv = (TextView) elapsed;
                         tv.setTextColor(Color.WHITE);
                         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
                     }
 
                     // 2. Duration (0x7f0b0b76 in latest, 0x7f0b0b8a in v3.130.2)
@@ -640,7 +639,6 @@ public class LiquidGlassHelper {
                         TextView tv = (TextView) duration;
                         tv.setTextColor(Color.parseColor("#B3FFFFFF"));
                         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
                     }
 
                     // 3. SeekBar (0x7f0b0986 in latest, 0x7f0b0996 in v3.130.2)
@@ -685,7 +683,14 @@ public class LiquidGlassHelper {
                             div.setText(" / ");
                             div.setTextColor(Color.parseColor("#80FFFFFF"));
                             div.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                            div.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                            TextView fontSrc = (duration instanceof TextView) ? (TextView) duration : (TextView) elapsed;
+                            if (fontSrc != null) {
+                                div.setTypeface(fontSrc.getTypeface());
+                                if (Build.VERSION.SDK_INT >= 21) {
+                                    div.setLetterSpacing(fontSrc.getLetterSpacing());
+                                    div.setFontFeatureSettings(fontSrc.getFontFeatureSettings());
+                                }
+                            }
                             RelativeLayout.LayoutParams dlp = new RelativeLayout.LayoutParams(
                                     ViewGroup.LayoutParams.WRAP_CONTENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT

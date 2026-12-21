@@ -1,3 +1,9 @@
+## [1.4.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.0...v1.4.1) (2026-12-21)
+
+### 🐛 Bug Fixes
+
+* preserve original Crunchyroll font on timeline time labels ([0ea752a](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/0ea752acffdb0dc347092557b24432b021f23a6f))
+
 ## [1.4.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.3.1...v1.4.0) (2026-12-21)
 
 ### ✨ New Features

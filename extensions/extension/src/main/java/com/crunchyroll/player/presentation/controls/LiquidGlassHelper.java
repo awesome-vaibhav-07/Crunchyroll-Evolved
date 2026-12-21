@@ -264,6 +264,11 @@ public class LiquidGlassHelper {
     private static final int ID_MORE_MENU_CARD = 0x7f990023;
     private static final int ID_CR_LOGO = 0x7f990024;
     private static final int ID_TIMELINE_DIVIDER = 0x7f990025;
+    private static final int TAG_TOTAL_DURATION_STR = 0x7f0b7751;
+    private static final int TAG_DURATION_WIRED = 0x7f0b7752;
+    private static final String PREF_KEY_SHOW_REMAINING_TIME = "show_remaining_time";
+    private static Boolean showRemainingTimeCached = null;
+    private static boolean isUpdatingDurationText = false;
     private static final int ID_BOTTOM_TOOLBAR_CENTER = 0x7f990026;
     private static final int ID_BOTTOM_TOOLBAR_RIGHT = 0x7f990027;
     private static final int ID_MORE_MENU_OVERLAY = 0x7f990028;
@@ -719,6 +724,11 @@ public class LiquidGlassHelper {
                             dulp.leftMargin = 0;
                             dulp.rightMargin = (int) (12 * density);
                             duration.setLayoutParams(dulp);
+                        }
+
+                        // C2. Tap elapsed / "/" / duration to toggle total vs remaining time (e.g. 17:15 / -6:25)
+                        if (elapsed instanceof TextView && duration instanceof TextView) {
+                            wireRemainingTimeToggle(ctx, (TextView) elapsed, div, (TextView) duration, density);
                         }
 
                         // D. SeekBar layout params (starts right after duration and spans across to right edge)
@@ -1631,6 +1641,181 @@ public class LiquidGlassHelper {
             android.util.Log.w("LiquidGlass", "player seekTo failed", t);
         }
         return false;
+    }
+
+
+    private static boolean isShowRemainingTime(Context ctx) {
+        if (showRemainingTimeCached != null) {
+            return showRemainingTimeCached.booleanValue();
+        }
+        try {
+            if (ctx != null) {
+                SharedPreferences sp = ctx.getApplicationContext()
+                        .getSharedPreferences("liquid_glass_prefs", Context.MODE_PRIVATE);
+                showRemainingTimeCached = Boolean.valueOf(sp.getBoolean(PREF_KEY_SHOW_REMAINING_TIME, false));
+                return showRemainingTimeCached.booleanValue();
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static void toggleShowRemainingTime(Context ctx, TextView elapsedTv, TextView durationTv) {
+        boolean next = !isShowRemainingTime(ctx);
+        showRemainingTimeCached = Boolean.valueOf(next);
+        try {
+            if (ctx != null) {
+                ctx.getApplicationContext()
+                        .getSharedPreferences("liquid_glass_prefs", Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(PREF_KEY_SHOW_REMAINING_TIME, next)
+                        .apply();
+            }
+        } catch (Throwable ignored) {}
+        syncDurationDisplay(ctx, elapsedTv, durationTv);
+    }
+
+    private static long parseTimeToSeconds(CharSequence cs) {
+        if (cs == null) return -1L;
+        String s = cs.toString().trim();
+        if (s.isEmpty()) return -1L;
+        if (s.startsWith("-")) s = s.substring(1).trim();
+        String[] parts = s.split(":");
+        if (parts.length < 2 || parts.length > 3) return -1L;
+        try {
+            long total = 0L;
+            for (int i = 0; i < parts.length; i++) {
+                String p = parts[i].trim();
+                if (p.isEmpty()) return -1L;
+                long val = Long.parseLong(p);
+                if (val < 0L) return -1L;
+                total = total * 60L + val;
+            }
+            return total;
+        } catch (Throwable ignored) {
+            return -1L;
+        }
+    }
+
+    private static String formatSecondsDisplay(long totalSec) {
+        if (totalSec < 0L) totalSec = 0L;
+        long hrs = totalSec / 3600L;
+        long mins = (totalSec % 3600L) / 60L;
+        long secs = totalSec % 60L;
+        if (hrs > 0L) {
+            return hrs + ":" + (mins < 10L ? "0" : "") + mins + ":" + (secs < 10L ? "0" : "") + secs;
+        }
+        return mins + ":" + (secs < 10L ? "0" : "") + secs;
+    }
+
+    private static void syncDurationDisplay(Context ctx, TextView elapsedTv, TextView durationTv) {
+        if (isUpdatingDurationText || durationTv == null || elapsedTv == null) return;
+        try {
+            CharSequence curDurCs = durationTv.getText();
+            String curDur = (curDurCs != null) ? curDurCs.toString().trim() : "";
+
+            // Keep raw total duration updated whenever Crunchyroll sets a non-negative duration
+            if (!curDur.isEmpty() && !curDur.startsWith("-")) {
+                durationTv.setTag(TAG_TOTAL_DURATION_STR, curDur);
+            }
+
+            Object savedObj = durationTv.getTag(TAG_TOTAL_DURATION_STR);
+            String totalStr = (savedObj instanceof String) ? (String) savedObj : null;
+            if (totalStr == null || totalStr.isEmpty()) return;
+
+            String desired;
+            if (isShowRemainingTime(ctx)) {
+                long totalSec = parseTimeToSeconds(totalStr);
+                long elapsedSec = parseTimeToSeconds(elapsedTv.getText());
+                if (totalSec >= 0L && elapsedSec >= 0L) {
+                    long remSec = Math.max(0L, totalSec - elapsedSec);
+                    desired = "-" + formatSecondsDisplay(remSec);
+                } else {
+                    desired = totalStr;
+                }
+            } else {
+                desired = totalStr;
+            }
+
+            if (!desired.equals(curDur)) {
+                isUpdatingDurationText = true;
+                try {
+                    durationTv.setText(desired);
+                } finally {
+                    isUpdatingDurationText = false;
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void wireRemainingTimeToggle(final Context ctx, final TextView elapsedTv, final TextView divTv, final TextView durationTv, float density) {
+        if (elapsedTv == null || durationTv == null) return;
+        try {
+            // Capture initial total duration before attaching listeners
+            CharSequence initDur = durationTv.getText();
+            if (initDur != null) {
+                String s = initDur.toString().trim();
+                if (!s.isEmpty() && !s.startsWith("-")) {
+                    durationTv.setTag(TAG_TOTAL_DURATION_STR, s);
+                }
+            }
+
+            if (!Boolean.TRUE.equals(durationTv.getTag(TAG_DURATION_WIRED))) {
+                durationTv.setTag(TAG_DURATION_WIRED, Boolean.TRUE);
+
+                final int vPad = (int) (4 * density);
+                View.OnClickListener toggleListener = new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        toggleShowRemainingTime(ctx, elapsedTv, durationTv);
+                    }
+                };
+
+                elapsedTv.setClickable(true);
+                elapsedTv.setFocusable(true);
+                elapsedTv.setPadding(elapsedTv.getPaddingLeft(), vPad, elapsedTv.getPaddingRight(), vPad);
+                elapsedTv.setOnClickListener(toggleListener);
+
+                durationTv.setClickable(true);
+                durationTv.setFocusable(true);
+                durationTv.setPadding(durationTv.getPaddingLeft(), vPad, durationTv.getPaddingRight(), vPad);
+                durationTv.setOnClickListener(toggleListener);
+
+                if (divTv != null) {
+                    divTv.setClickable(true);
+                    divTv.setFocusable(true);
+                    divTv.setPadding(divTv.getPaddingLeft(), vPad, divTv.getPaddingRight(), vPad);
+                    divTv.setOnClickListener(toggleListener);
+                }
+
+                elapsedTv.addTextChangedListener(new android.text.TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                    @Override
+                    public void afterTextChanged(android.text.Editable s) {
+                        if (!isUpdatingDurationText && isShowRemainingTime(ctx)) {
+                            syncDurationDisplay(ctx, elapsedTv, durationTv);
+                        }
+                    }
+                });
+
+                durationTv.addTextChangedListener(new android.text.TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                    @Override
+                    public void afterTextChanged(android.text.Editable s) {
+                        if (isUpdatingDurationText) return;
+                        syncDurationDisplay(ctx, elapsedTv, durationTv);
+                    }
+                });
+            }
+
+            // Apply immediately in case user already toggled remaining time mode earlier
+            syncDurationDisplay(ctx, elapsedTv, durationTv);
+        } catch (Throwable ignored) {}
     }
 
     public static void skipToNextEpisodeNative(View v) {

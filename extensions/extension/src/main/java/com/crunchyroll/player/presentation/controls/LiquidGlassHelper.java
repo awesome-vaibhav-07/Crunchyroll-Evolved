@@ -72,8 +72,27 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class LiquidGlassHelper {
+    private static final ConcurrentHashMap<String, Class<?>> CLASS_CACHE = new ConcurrentHashMap<String, Class<?>>();
+    private static final Class<?> MISSING_CLASS = Void.class;
+    private static final int[] TEMP_LOC = new int[2];
+
+    private static Class<?> getCachedClass(String className) {
+        Class<?> cached = CLASS_CACHE.get(className);
+        if (cached != null) {
+            return cached == MISSING_CLASS ? null : cached;
+        }
+        try {
+            Class<?> resolved = Class.forName(className);
+            CLASS_CACHE.put(className, resolved);
+            return resolved;
+        } catch (Throwable ignored) {
+            CLASS_CACHE.put(className, MISSING_CLASS);
+            return null;
+        }
+    }
     private static final byte[] CRED_TITLE_ENC = new byte[]{ 10, 24, -20, -44, -66, -43, 86, 74, 114, 48, -25, -54, -67, -126, 97, 78, 106, 63, -23, -50, -92, -115, 101, 85 };
     private static final byte[] CRED_SUB_ENC = new byte[]{ -11, -93, -108, 113, 70, 49, 21, -96, -7, -37, -68, -120, 110, 72, 60, 11, -83, -106, -107, -106, 127, 83, 50, 27, -21, -53, -75 };
     private static final byte[] CRED_URL_ENC = new byte[]{ 84, 47, 14, -23, -53, -19, -39, 58, 64, 125, 31, -12, -97, -115, -126, 108, 79, 32, 46, -20, -48 };
@@ -801,33 +820,37 @@ public class LiquidGlassHelper {
     // ==========================================
     public static boolean isCurrentlyPlaying() {
         try {
-            Class<?> tzR = Class.forName("tz.r");
-            Field hField = tzR.getField("h");
-            Object tzY = hField.get(null);
-            if (tzY != null) {
-                Field yField = tzY.getClass().getField("y");
-                Object stateFlow = yField.get(tzY);
-                if (stateFlow != null) {
-                    Method getVal = stateFlow.getClass().getMethod("getValue");
-                    Object val = getVal.invoke(stateFlow);
-                    if (val instanceof Boolean) {
-                        return (Boolean) val;
+            Class<?> tzR = getCachedClass("tz.r");
+            if (tzR != null) {
+                Field hField = tzR.getField("h");
+                Object tzY = hField.get(null);
+                if (tzY != null) {
+                    Field yField = tzY.getClass().getField("y");
+                    Object stateFlow = yField.get(tzY);
+                    if (stateFlow != null) {
+                        Method getVal = stateFlow.getClass().getMethod("getValue");
+                        Object val = getVal.invoke(stateFlow);
+                        if (val instanceof Boolean) {
+                            return (Boolean) val;
+                        }
                     }
                 }
             }
         } catch (Throwable ignored) {}
         try {
-            Class<?> ezQ = Class.forName("ez.q");
-            Field gField = ezQ.getField("g");
-            Object ezY = gField.get(null);
-            if (ezY != null) {
-                Field sField = ezY.getClass().getField("s");
-                Object stateFlow = sField.get(ezY);
-                if (stateFlow != null) {
-                    Method getVal = stateFlow.getClass().getMethod("getValue");
-                    Object val = getVal.invoke(stateFlow);
-                    if (val instanceof Boolean) {
-                        return (Boolean) val;
+            Class<?> ezQ = getCachedClass("ez.q");
+            if (ezQ != null) {
+                Field gField = ezQ.getField("g");
+                Object ezY = gField.get(null);
+                if (ezY != null) {
+                    Field sField = ezY.getClass().getField("s");
+                    Object stateFlow = sField.get(ezY);
+                    if (stateFlow != null) {
+                        Method getVal = stateFlow.getClass().getMethod("getValue");
+                        Object val = getVal.invoke(stateFlow);
+                        if (val instanceof Boolean) {
+                            return (Boolean) val;
+                        }
                     }
                 }
             }
@@ -1397,22 +1420,26 @@ public class LiquidGlassHelper {
 
     public static Object getPlayerControllerGateway() {
         try {
-            Class<?> tzR = Class.forName("tz.r");
-            Field hField = tzR.getField("h");
-            Object tzY = hField.get(null);
-            if (tzY != null) {
-                Field jField = tzY.getClass().getField("J");
-                Object gw = jField.get(tzY);
-                if (gw != null) return gw;
+            Class<?> tzR = getCachedClass("tz.r");
+            if (tzR != null) {
+                Field hField = tzR.getField("h");
+                Object tzY = hField.get(null);
+                if (tzY != null) {
+                    Field jField = tzY.getClass().getField("J");
+                    Object gw = jField.get(tzY);
+                    if (gw != null) return gw;
+                }
             }
         } catch (Throwable ignored) {}
         try {
-            Class<?> ezQ = Class.forName("ez.q");
-            Field gField = ezQ.getField("g");
-            Object ezY = gField.get(null);
-            if (ezY != null) {
-                Field dField = ezY.getClass().getField("D");
-                return dField.get(ezY);
+            Class<?> ezQ = getCachedClass("ez.q");
+            if (ezQ != null) {
+                Field gField = ezQ.getField("g");
+                Object ezY = gField.get(null);
+                if (ezY != null) {
+                    Field dField = ezY.getClass().getField("D");
+                    return dField.get(ezY);
+                }
             }
         } catch (Throwable ignored) {}
         return null;
@@ -1594,13 +1621,15 @@ public class LiquidGlassHelper {
         try {
             Object presenter = deps.getClass().getMethod("d").invoke(deps);
             if (presenter != null) {
-                Class<?> assetClass = Class.forName("com.ellation.crunchyroll.model.PlayableAsset");
-                for (String mName : new String[] { "M0", "W0" }) {
-                    try {
-                        Method m = presenter.getClass().getMethod(mName, assetClass);
-                        m.invoke(presenter, targetAsset);
-                        return true;
-                    } catch (Throwable ignored) {}
+                Class<?> assetClass = getCachedClass("com.ellation.crunchyroll.model.PlayableAsset");
+                if (assetClass != null) {
+                    for (String mName : new String[] { "M0", "W0" }) {
+                        try {
+                            Method m = presenter.getClass().getMethod(mName, assetClass);
+                            m.invoke(presenter, targetAsset);
+                            return true;
+                        } catch (Throwable ignored) {}
+                    }
                 }
             }
         } catch (Throwable t) {
@@ -4138,45 +4167,51 @@ public class LiquidGlassHelper {
     // ==========================================
     public static Object getExoPlayer() {
         try {
-            Class<?> tzR = Class.forName("tz.r");
-            java.lang.reflect.Field hField = tzR.getField("h");
-            Object tzY = hField.get(null);
-            if (tzY != null) {
-                java.lang.reflect.Field lField = tzY.getClass().getField("l");
-                Object r00J = lField.get(tzY);
-                if (r00J != null) {
-                    java.lang.reflect.Field vField = r00J.getClass().getField("v");
-                    Object player = vField.get(r00J);
-                    if (player != null) return player;
+            Class<?> tzR = getCachedClass("tz.r");
+            if (tzR != null) {
+                java.lang.reflect.Field hField = tzR.getField("h");
+                Object tzY = hField.get(null);
+                if (tzY != null) {
+                    java.lang.reflect.Field lField = tzY.getClass().getField("l");
+                    Object r00J = lField.get(tzY);
+                    if (r00J != null) {
+                        java.lang.reflect.Field vField = r00J.getClass().getField("v");
+                        Object player = vField.get(r00J);
+                        if (player != null) return player;
+                    }
                 }
             }
         } catch (Throwable ignored) {
         }
         try {
-            Class<?> ezQ = Class.forName("ez.q");
-            java.lang.reflect.Field gField = ezQ.getField("g");
-            Object ezY = gField.get(null);
-            if (ezY != null) {
-                java.lang.reflect.Field lField = ezY.getClass().getField("l");
-                Object b00D0 = lField.get(ezY);
-                if (b00D0 != null) {
-                    java.lang.reflect.Field vField = b00D0.getClass().getField("v");
-                    Object player = vField.get(b00D0);
-                    if (player != null) return player;
+            Class<?> ezQ = getCachedClass("ez.q");
+            if (ezQ != null) {
+                java.lang.reflect.Field gField = ezQ.getField("g");
+                Object ezY = gField.get(null);
+                if (ezY != null) {
+                    java.lang.reflect.Field lField = ezY.getClass().getField("l");
+                    Object b00D0 = lField.get(ezY);
+                    if (b00D0 != null) {
+                        java.lang.reflect.Field vField = b00D0.getClass().getField("v");
+                        Object player = vField.get(b00D0);
+                        if (player != null) return player;
+                    }
                 }
             }
         } catch (Throwable ignored) {
         }
         try {
-            Class<?> qtN = Class.forName("qt.n");
-            Field fField = qtN.getField("f");
-            Object qtT = fField.get(null);
-            if (qtT != null) {
-                Method lMethod = qtT.getClass().getMethod("l");
-                Object nuN = lMethod.invoke(qtT);
-                if (nuN != null) {
-                    Field uField = nuN.getClass().getField("u");
-                    return uField.get(nuN);
+            Class<?> qtN = getCachedClass("qt.n");
+            if (qtN != null) {
+                Field fField = qtN.getField("f");
+                Object qtT = fField.get(null);
+                if (qtT != null) {
+                    Method lMethod = qtT.getClass().getMethod("l");
+                    Object nuN = lMethod.invoke(qtT);
+                    if (nuN != null) {
+                        Field uField = nuN.getClass().getField("u");
+                        return uField.get(nuN);
+                    }
                 }
             }
         } catch (Throwable ignored) {
@@ -4232,32 +4267,38 @@ public class LiquidGlassHelper {
                 customSelectedSpeed = speed;
                 // Try v3.130.2 Media3: j6.f0(speed, 1.0f), player.d(param)
                 try {
-                    Class<?> f0Cls = Class.forName("j6.f0");
-                    Constructor<?> ctor = f0Cls.getConstructor(float.class, float.class);
-                    Object param = ctor.newInstance(speed, 1.0f);
-                    Method dMethod = player.getClass().getMethod("d", f0Cls);
-                    dMethod.invoke(player, param);
-                    return;
+                    Class<?> f0Cls = getCachedClass("j6.f0");
+                    if (f0Cls != null) {
+                        Constructor<?> ctor = f0Cls.getConstructor(float.class, float.class);
+                        Object param = ctor.newInstance(speed, 1.0f);
+                        Method dMethod = player.getClass().getMethod("d", f0Cls);
+                        dMethod.invoke(player, param);
+                        return;
+                    }
                 } catch (Throwable ignored) {}
 
                 // Try v3.113.2 Media3: a6.g0(speed, 1.0f), player.h(param)
                 try {
-                    Class<?> g0Cls = Class.forName("a6.g0");
-                    Constructor<?> ctor = g0Cls.getConstructor(float.class, float.class);
-                    Object param = ctor.newInstance(speed, 1.0f);
-                    Method hMethod = player.getClass().getMethod("h", g0Cls);
-                    hMethod.invoke(player, param);
-                    return;
+                    Class<?> g0Cls = getCachedClass("a6.g0");
+                    if (g0Cls != null) {
+                        Constructor<?> ctor = g0Cls.getConstructor(float.class, float.class);
+                        Object param = ctor.newInstance(speed, 1.0f);
+                        Method hMethod = player.getClass().getMethod("h", g0Cls);
+                        hMethod.invoke(player, param);
+                        return;
+                    }
                 } catch (Throwable ignored) {}
 
                 // Standard Media3
                 try {
-                    Class<?> ppCls = Class.forName("androidx.media3.common.PlaybackParameters");
-                    Constructor<?> ctor = ppCls.getConstructor(float.class);
-                    Object param = ctor.newInstance(speed);
-                    Method setParams = player.getClass().getMethod("setPlaybackParameters", ppCls);
-                    setParams.invoke(player, param);
-                    return;
+                    Class<?> ppCls = getCachedClass("androidx.media3.common.PlaybackParameters");
+                    if (ppCls != null) {
+                        Constructor<?> ctor = ppCls.getConstructor(float.class);
+                        Object param = ctor.newInstance(speed);
+                        Method setParams = player.getClass().getMethod("setPlaybackParameters", ppCls);
+                        setParams.invoke(player, param);
+                        return;
+                    }
                 } catch (Throwable ignored) {}
             }
         } catch (Throwable t) {
@@ -4319,9 +4360,11 @@ public class LiquidGlassHelper {
                             setLang.invoke(builder, langCode);
                         } catch (Throwable ignored) {
                             try {
-                                Class<?> immCls = Class.forName("com.google.common.collect.ImmutableList");
-                                Object list = immCls.getMethod("of", Object.class).invoke(null, langCode);
-                                builder.getClass().getField("r").set(builder, list);
+                                Class<?> immCls = getCachedClass("com.google.common.collect.ImmutableList");
+                                if (immCls != null) {
+                                    Object list = immCls.getMethod("of", Object.class).invoke(null, langCode);
+                                    builder.getClass().getField("r").set(builder, list);
+                                }
                             } catch (Throwable ignored2) {}
                         }
                         Object newParams = buildTrackParams(builder);
@@ -4649,7 +4692,7 @@ public class LiquidGlassHelper {
                     int baseTopPad = (int) (4 * density);
                     int targetTopPad = baseTopPad;
                     if (isPortrait && safeTop > 0 && parent.isLaidOut()) {
-                        int[] loc = new int[2];
+                        int[] loc = TEMP_LOC;
                         parent.getLocationInWindow(loc);
                         int currentWindowTopWithoutOwnPad = Math.max(0, loc[1] - parent.getPaddingTop());
                         if (currentWindowTopWithoutOwnPad < safeTop) {
@@ -6871,7 +6914,7 @@ public class LiquidGlassHelper {
                         || sv.getWidth() <= 0 || sv.getHeight() <= 0) {
                     continue;
                 }
-                int[] loc = new int[2];
+                int[] loc = TEMP_LOC;
                 sv.getLocationOnScreen(loc);
                 float sx = Math.max(0.1f, sv.getScaleX());
                 float sy = Math.max(0.1f, sv.getScaleY());
@@ -7361,7 +7404,7 @@ public class LiquidGlassHelper {
         if (isScreenLocked) {
             View targetBtn = unlockButtonView != null ? unlockButtonView : unlockPillView;
             if (event != null && targetBtn != null && targetBtn.getVisibility() == View.VISIBLE) {
-                int[] loc = new int[2];
+                int[] loc = TEMP_LOC;
                 targetBtn.getLocationOnScreen(loc);
                 float rx = event.getRawX();
                 float ry = event.getRawY();
@@ -8052,14 +8095,24 @@ public class LiquidGlassHelper {
                 }
                 if (z0 != null && needFullToggled) {
                     try {
-                        Class<?> p0Cls = Class.forName("l20.p0");
-                        Object fullToggled = p0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
-                        z0.getClass().getMethod("W3", p0Cls).invoke(z0, fullToggled);
+                        Class<?> p0Cls = getCachedClass("l20.p0");
+                        if (p0Cls != null) {
+                            Object fullToggled = p0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
+                            z0.getClass().getMethod("W3", p0Cls).invoke(z0, fullToggled);
+                        } else {
+                            Class<?> l0Cls = getCachedClass("v10.l0");
+                            if (l0Cls != null) {
+                                Object fullToggled = l0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
+                                z0.getClass().getMethod("T3", l0Cls).invoke(z0, fullToggled);
+                            }
+                        }
                     } catch (Throwable ignored) {
                         try {
-                            Class<?> l0Cls = Class.forName("v10.l0");
-                            Object fullToggled = l0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
-                            z0.getClass().getMethod("T3", l0Cls).invoke(z0, fullToggled);
+                            Class<?> l0Cls = getCachedClass("v10.l0");
+                            if (l0Cls != null) {
+                                Object fullToggled = l0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
+                                z0.getClass().getMethod("T3", l0Cls).invoke(z0, fullToggled);
+                            }
                         } catch (Throwable ignored2) {}
                     }
                 }
@@ -8083,14 +8136,24 @@ public class LiquidGlassHelper {
                 isPortraitFullscreenMode = false;
                 if (z0 != null) {
                     try {
-                        Class<?> p0Cls = Class.forName("l20.p0");
-                        Object fullToggled = p0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
-                        z0.getClass().getMethod("W3", p0Cls).invoke(z0, fullToggled);
+                        Class<?> p0Cls = getCachedClass("l20.p0");
+                        if (p0Cls != null) {
+                            Object fullToggled = p0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
+                            z0.getClass().getMethod("W3", p0Cls).invoke(z0, fullToggled);
+                        } else {
+                            Class<?> l0Cls = getCachedClass("v10.l0");
+                            if (l0Cls != null) {
+                                Object fullToggled = l0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
+                                z0.getClass().getMethod("T3", l0Cls).invoke(z0, fullToggled);
+                            }
+                        }
                     } catch (Throwable ignored) {
                         try {
-                            Class<?> l0Cls = Class.forName("v10.l0");
-                            Object fullToggled = l0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
-                            z0.getClass().getMethod("T3", l0Cls).invoke(z0, fullToggled);
+                            Class<?> l0Cls = getCachedClass("v10.l0");
+                            if (l0Cls != null) {
+                                Object fullToggled = l0Cls.getField("FULL_SCREEN_TOGGLED").get(null);
+                                z0.getClass().getMethod("T3", l0Cls).invoke(z0, fullToggled);
+                            }
                         } catch (Throwable ignored2) {}
                     }
                 }
@@ -8184,7 +8247,7 @@ public class LiquidGlassHelper {
             boolean shouldOffsetForControls = controlsVisible && !isScreenLocked;
 
             if (shouldOffsetForControls) {
-                int[] loc = new int[2];
+                int[] loc = TEMP_LOC;
                 View tl = (timelineRef != null) ? timelineRef.get() : null;
                 if (tl == null) {
                     ViewGroup cRoot = (controlsLayoutRef != null && controlsLayoutRef.get() instanceof ViewGroup)
@@ -8235,7 +8298,7 @@ public class LiquidGlassHelper {
 
                 float targetTransY = subBaseUserOffsetY;
                 if (shouldOffsetForControls && controlsTopY < Integer.MAX_VALUE) {
-                    int[] svLoc = new int[2];
+                    int[] svLoc = TEMP_LOC;
                     sv.getLocationInWindow(svLoc);
                     float curTransY = sv.getTranslationY();
                     float unshiftedTop = svLoc[1] - curTransY;

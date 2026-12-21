@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.3.1...v1.4.0) (2026-12-21)
+
+### ✨ New Features
+
+* tap timeline time to toggle remaining time left (e.g. 17:15 / -6:25) ([197eb5e](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/197eb5e4f6f42786db3f81e572392a2b855350de))
+
 ## [1.3.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.3.0...v1.3.1) (2026-12-20)
 
 ### 🐛 Bug Fixes

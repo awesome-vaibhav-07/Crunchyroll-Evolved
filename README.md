@@ -19,19 +19,98 @@
 
 ---
 
-## Feature Showcase Video
+## Screenshots
+
+### Video Player
 
 <p align="center">
-  <a href="https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.3.1/crunchyroll_evolved.mp4">
-    <img src=".github/assets/crunchyroll-evolved-preview.gif" alt="Crunchyroll Evolved Feature Showcase" width="720" />
-  </a>
+  <img src=".github/assets/screenshots/12-player-landscape.jpg" alt="Landscape Video Player" width="760" />
+  <br />
+  <sub><b>Landscape Player</b> — Translucent bottom controls, quick speed, aspect ratio, settings, PiP &amp; tap-to-toggle remaining time</sub>
 </p>
 
-<p align="center">
-  <a href="https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.3.1/crunchyroll_evolved.mp4">
-    <strong>▶ Watch / Download Full Narrated HD Video (1:14, 1280×720 MP4 • 8.66 MB)</strong>
-  </a>
-</p>
+### Home &amp; Rounded Posters
+
+<table align="center">
+  <tr>
+    <td align="center" width="33%">
+      <img src=".github/assets/screenshots/01-home-hero.jpg" alt="Home Hero and Floating Nav Bar" width="240" />
+      <br />
+      <sub><b>Home Hero</b><br />Floating Liquid Glass nav bar &amp; top icon pills</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src=".github/assets/screenshots/02-home-continue-watching.jpg" alt="Continue Watching and Trending" width="240" />
+      <br />
+      <sub><b>Continue Watching</b><br />Dark glass card &amp; rounded trending posters</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src=".github/assets/screenshots/03-home-rounded-posters.jpg" alt="18dp Rounded Posters with Glow" width="240" />
+      <br />
+      <sub><b>18dp Posters &amp; Glow</b><br />Subtle frosted edge glow across home rows</sub>
+    </td>
+  </tr>
+</table>
+
+### Browse, Downloads &amp; Watch Screen
+
+<table align="center">
+  <tr>
+    <td align="center" width="33%">
+      <img src=".github/assets/screenshots/04-browse-new.jpg" alt="Browse Default New Sort" width="240" />
+      <br />
+      <sub><b>Browse (New Default)</b><br />Defaults to Newly Added instead of Popular</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src=".github/assets/screenshots/05-downloads-tab.jpg" alt="Downloads Tab" width="240" />
+      <br />
+      <sub><b>Downloads Tab</b><br />Dedicated bottom bar tab next to Account</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src=".github/assets/screenshots/09-watch-screen-portrait.jpg" alt="Portrait Watch Screen Glass Cards" width="240" />
+      <br />
+      <sub><b>Watch Screen (Portrait)</b><br />Warm glass cards, Next Episode &amp; All Episodes pill</sub>
+    </td>
+  </tr>
+</table>
+
+### Show Page &amp; Episodes
+
+<table align="center">
+  <tr>
+    <td align="center" width="33%">
+      <img src=".github/assets/screenshots/06-show-page-hero.jpg" alt="Show Page Hero" width="240" />
+      <br />
+      <sub><b>Show Page Hero</b><br />Circular glass actions &amp; orange brand accents</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src=".github/assets/screenshots/07-show-page-episodes.jpg" alt="Episodes List Copper Glow" width="240" />
+      <br />
+      <sub><b>AMOLED Episodes List</b><br />Copper-glow capsules, sort &amp; Download All pills</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src=".github/assets/screenshots/08-show-page-seasons.jpg" alt="Next Season Navigation" width="240" />
+      <br />
+      <sub><b>Season Switcher</b><br />Compact Next Season button &amp; rounded thumbnails</sub>
+    </td>
+  </tr>
+</table>
+
+### Account &amp; MOD Settings
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <img src=".github/assets/screenshots/10-account-mod-settings.jpg" alt="Account MOD Settings" width="260" />
+      <br />
+      <sub><b>MOD Settings</b><br />Live Liquid Glass Style toggle &amp; profile card</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src=".github/assets/screenshots/11-account-settings-list.jpg" alt="My Account Glass Settings" width="260" />
+      <br />
+      <sub><b>My Account</b><br />Consistent glass pill rows &amp; orange switches</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

@@ -19,6 +19,22 @@
 
 ---
 
+## Feature Showcase Video
+
+<p align="center">
+  <a href="https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.3.1/crunchyroll_evolved.mp4">
+    <img src=".github/assets/crunchyroll-evolved-preview.gif" alt="Crunchyroll Evolved Feature Showcase" width="720" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.3.1/crunchyroll_evolved.mp4">
+    <strong>▶ Watch / Download Full Narrated HD Video (1:14, 1280×720 MP4 • 8.66 MB)</strong>
+  </a>
+</p>
+
+---
+
 ## Add to Morphe Manager
 
 <a href="https://morphe.software/add-source?github=awesome-vaibhav-07/Crunchyroll-Evolved">

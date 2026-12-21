@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-21T08:48:08",
-  "description": "## [1.4.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.3.1...v1.4.0) (2026-12-21)\n\n### ✨ New Features\n\n* tap timeline time to toggle remaining time left (e.g. 17:15 / -6:25) ([197eb5e](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/197eb5e4f6f42786db3f81e572392a2b855350de))",
-  "download_url": "https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.4.0/patches-1.4.0.mpp",
+  "created_at": "2026-12-21T08:56:27",
+  "description": "## [1.4.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.0...v1.4.1) (2026-12-21)\n\n### 🐛 Bug Fixes\n\n* preserve original Crunchyroll font on timeline time labels ([0ea752a](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/0ea752acffdb0dc347092557b24432b021f23a6f))",
+  "download_url": "https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.4.1/patches-1.4.1.mpp",
   "signature_download_url": "",
-  "version": "1.4.0"
+  "version": "1.4.1"
 }

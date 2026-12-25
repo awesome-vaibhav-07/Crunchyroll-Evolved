@@ -1004,7 +1004,7 @@ public class LiquidGlassHelper {
                                         lastSyncPlaying = curPlaying;
                                         View pb = bottomBar.findViewById(ID_BOTTOM_PLAY_BTN);
                                         if (pb instanceof ImageView) {
-                                            int btnSize = (int) (48 * density);
+                                            int btnSize = (int) (46 * density);
                                             ((ImageView) pb).setImageDrawable(createBottomPlayIconDrawable(ctx, btnSize, density, curPlaying));
                                         }
                                     }
@@ -1047,8 +1047,8 @@ public class LiquidGlassHelper {
         boolean compactPortrait = isPortrait && screenW < (int) (380 * density);
         boolean compactLandscape = !isPortrait && screenW < (int) (740 * density);
 
-        final int btnSize = compactPortrait ? (int) (44 * density) : (int) (48 * density);
-        final int pad = (int) (5 * density);
+        final int btnSize = compactPortrait ? (int) (42 * density) : (int) (46 * density);
+        final int pad = (int) (7 * density);
 
         TypedValue outValue = new TypedValue();
         int rippleResId = 0;

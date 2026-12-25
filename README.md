@@ -179,11 +179,11 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
-## Recent Fixes & Improvements (v1.4.3)
+## Recent Fixes & Improvements (v1.4.4)
 
-- **3-Button Navigation Bar Inset Fix (Actually Bundled)**: Rebuilds `lg_helpers_dec20.mpe` from Java sources in CI during release. `LiquidGlassNavBarHelper.extractBottomNavInset()` now checks `systemBars()`, `navigationBars()`, `displayCutout()`, `getInsetsIgnoringVisibility()`, `getRootWindowInsets()`, and falls back to `navigation_bar_height` when `navigation_mode == 0` (3-button navigation) so the dock never renders behind the 3-button bar.
-- **Reduced Volume Gesture Sensitivity**: Patched `ov_speed_gestures.mpe` (`Lo20/f;->onScroll`) to raise the volume swipe accumulator threshold from `±30px` to `±110px` to prevent accidental volume changes.
-- **Medium-Sized Video Player Bottom Icons (Actually Bundled)**: Rebuilt with `44dp`/`48dp` bottom toolbar icons (`5dp` padding) and `48dp` play/pause icon.
+- **3-Button Navigation Bar Fix (Compose `MobileMainActivity` + View)**: `LiquidGlassNavBarHelper` now applies bottom padding directly to `android.R.id.content` (with a pure black navigation bar background) when 3-button/2-button navigation is active in Jetpack Compose `MobileMainActivity`, lifting both the floating Liquid Glass nav bar (`MobileBottomNavigation`) and page content cleanly above the 3-button bar. Gesture navigation remains edge-to-edge.
+- **Balanced Video Player Bottom Icons**: Adjusted bottom toolbar buttons from `44dp`/`48dp` (`5dp` padding) down slightly to `42dp`/`46dp` (`7dp` padding, matching `46dp` play/pause icon) — medium size without being oversized.
+- **Reverted Gesture Sensitivity**: Restored `ov_speed_gestures.mpe` to its original volume/brightness swipe sensitivity.
 
 ---
 

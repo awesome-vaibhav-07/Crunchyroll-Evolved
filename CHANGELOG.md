@@ -1,3 +1,9 @@
+## [1.4.4](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.3...v1.4.4) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* fix Compose 3-button nav overlap, refine player icon size, revert gesture sensitivity ([a729339](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/a7293394a6621d4f5b4b8f72c4df272c42f65263))
+
 ## [1.4.3](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.2...v1.4.3) (2026-12-25)
 
 ### 🐛 Bug Fixes

@@ -1,3 +1,9 @@
+## [1.4.2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.1...v1.4.2) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* 3-button nav inset overlap, larger player bottom icons, update README ([243234f](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/243234fe4a5677e7aaf47dd46badcdf67474f576))
+
 ## [1.4.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.0...v1.4.1) (2026-12-21)
 
 ### 🐛 Bug Fixes

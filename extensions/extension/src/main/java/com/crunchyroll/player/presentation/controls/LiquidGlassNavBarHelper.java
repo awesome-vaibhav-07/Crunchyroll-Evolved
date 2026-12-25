@@ -1761,8 +1761,11 @@ public class LiquidGlassNavBarHelper {
     private static int extractBottomNavInset(WindowInsets insets) {
         if (insets == null) return 0;
         if (Build.VERSION.SDK_INT >= 30) {
-            android.graphics.Insets nav = insets.getInsets(WindowInsets.Type.navigationBars() | WindowInsets.Type.displayCutout());
-            return nav.bottom;
+            android.graphics.Insets nav = insets.getInsets(
+                    WindowInsets.Type.navigationBars()
+                            | WindowInsets.Type.systemBars()
+                            | WindowInsets.Type.displayCutout());
+            return Math.max(nav.bottom, insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom);
         }
         return insets.getSystemWindowInsetBottom();
     }

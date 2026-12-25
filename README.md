@@ -179,6 +179,14 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
+## Recent Fixes & Improvements (v1.4.2)
+
+- **3-Button Navigation Bar Inset Fix**: Updated `LiquidGlassNavBarHelper.extractBottomNavInset` to use `systemBars()`, `navigationBars()`, `displayCutout()`, and `getInsetsIgnoringVisibility(navigationBars())` so the floating Liquid Glass dock sits cleanly above Android 3-button navigation bars without overlap.
+- **Medium-Sized Video Player Bottom Icons**: Increased bottom toolbar button sizes from `40dp`/`44dp` (`7dp`/`8dp` padding) to `44dp`/`48dp` (`5dp` padding) for clearer, easier-to-tap controls in both portrait and landscape.
+- **Brightness & Volume Gestures**: Gesture touch-slop reduction for unwanted touches requires updating the compiled `ov_speed_gestures.mpe` overlay pack from its source (not present as Java/Kotlin source in this repo).
+
+---
+
 ## Live Toggle Inside Crunchyroll
 
 After patching and installing, open **Account → MOD Settings → Liquid Glass Style** to switch the Liquid Glass redesign on or off live without re-patching.

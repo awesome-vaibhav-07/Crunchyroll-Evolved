@@ -1,3 +1,9 @@
+## [1.4.3](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.2...v1.4.3) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* rebuild lg_helpers_dec20.mpe in CI, bulletproof 3-button nav inset, reduce volume gesture sensitivity ([7865dd2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/7865dd2323cec4b10d06264b87a126fcb9fd59a0))
+
 ## [1.4.2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.1...v1.4.2) (2026-12-25)
 
 ### 🐛 Bug Fixes

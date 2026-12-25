@@ -221,10 +221,34 @@ public class LiquidGlassNavBarHelper {
             outerRoot.addView(dock, mainIdx + 1, dockLp);
 
             // Preserve gesture/navigation bar insets properly
+            final Runnable applyDockInset = new Runnable() {
+                @Override
+                public void run() {
+                    int bottomInset = extractBottomNavInset(dock, null);
+                    boolean enabled = isLiquidGlassEnabled(dock.getContext());
+                    ViewGroup.LayoutParams rawLp = dock.getLayoutParams();
+                    if (rawLp instanceof FrameLayout.LayoutParams) {
+                        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rawLp;
+                        int targetBottom = enabled ? (bottomInset + dp(dock.getContext(), 10)) : bottomInset;
+                        int side = enabled ? computeDockHorizontalMargin(dock.getContext()) : 0;
+                        int targetH = dp(dock.getContext(), enabled ? 60 : 56);
+                        if (lp.bottomMargin != targetBottom || lp.leftMargin != side || lp.height != targetH) {
+                            lp.bottomMargin = targetBottom;
+                            lp.leftMargin = side;
+                            lp.rightMargin = side;
+                            lp.height = targetH;
+                            dock.setLayoutParams(lp);
+                        }
+                    }
+                    if (castMini != null) {
+                        updateCastMiniMargin(castMini, bottomInset + dp(dock.getContext(), enabled ? 82 : 58));
+                    }
+                }
+            };
             dock.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override
                 public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-                    int bottomInset = extractBottomNavInset(insets);
+                    int bottomInset = extractBottomNavInset(v, insets);
                     boolean enabled = isLiquidGlassEnabled(v.getContext());
                     ViewGroup.LayoutParams rawLp = v.getLayoutParams();
                     if (rawLp instanceof FrameLayout.LayoutParams) {
@@ -247,6 +271,7 @@ public class LiquidGlassNavBarHelper {
                 }
             });
             dock.requestApplyInsets();
+            dock.post(applyDockInset);
 
             // Style initial tabs immediately and schedule backdrop capture once laid out
             styleVisibleTabs(bottomBar, dock.getSelectedVisualIndex(), false);
@@ -1758,16 +1783,47 @@ public class LiquidGlassNavBarHelper {
         }
     }
 
-    private static int extractBottomNavInset(WindowInsets insets) {
-        if (insets == null) return 0;
-        if (Build.VERSION.SDK_INT >= 30) {
-            android.graphics.Insets nav = insets.getInsets(
-                    WindowInsets.Type.navigationBars()
-                            | WindowInsets.Type.systemBars()
-                            | WindowInsets.Type.displayCutout());
-            return Math.max(nav.bottom, insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom);
+    private static int extractBottomNavInset(View view, WindowInsets insets) {
+        int inset = 0;
+        if (insets != null) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets nav = insets.getInsets(
+                        WindowInsets.Type.navigationBars()
+                                | WindowInsets.Type.systemBars()
+                                | WindowInsets.Type.displayCutout());
+                inset = Math.max(nav.bottom, insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom);
+            } else {
+                inset = insets.getSystemWindowInsetBottom();
+            }
         }
-        return insets.getSystemWindowInsetBottom();
+        if (inset == 0 && view != null) {
+            try {
+                WindowInsets rootInsets = view.getRootWindowInsets();
+                if (rootInsets != null) {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        android.graphics.Insets nav = rootInsets.getInsetsIgnoringVisibility(
+                                WindowInsets.Type.navigationBars() | WindowInsets.Type.displayCutout());
+                        inset = Math.max(inset, nav.bottom);
+                    } else {
+                        inset = Math.max(inset, rootInsets.getSystemWindowInsetBottom());
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (inset == 0 && view != null) {
+            try {
+                Context ctx = view.getContext();
+                int mode = android.provider.Settings.Secure.getInt(
+                        ctx.getContentResolver(), "navigation_mode", -1);
+                if (mode == 0) {
+                    int resId = ctx.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+                    if (resId > 0) {
+                        inset = ctx.getResources().getDimensionPixelSize(resId);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return inset;
     }
 
     private static int computeDockHorizontalMargin(Context ctx) {

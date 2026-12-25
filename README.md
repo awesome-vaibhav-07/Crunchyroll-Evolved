@@ -179,11 +179,11 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
-## Recent Fixes & Improvements (v1.4.2)
+## Recent Fixes & Improvements (v1.4.3)
 
-- **3-Button Navigation Bar Inset Fix**: Updated `LiquidGlassNavBarHelper.extractBottomNavInset` to use `systemBars()`, `navigationBars()`, `displayCutout()`, and `getInsetsIgnoringVisibility(navigationBars())` so the floating Liquid Glass dock sits cleanly above Android 3-button navigation bars without overlap.
-- **Medium-Sized Video Player Bottom Icons**: Increased bottom toolbar button sizes from `40dp`/`44dp` (`7dp`/`8dp` padding) to `44dp`/`48dp` (`5dp` padding) for clearer, easier-to-tap controls in both portrait and landscape.
-- **Brightness & Volume Gestures**: Gesture touch-slop reduction for unwanted touches requires updating the compiled `ov_speed_gestures.mpe` overlay pack from its source (not present as Java/Kotlin source in this repo).
+- **3-Button Navigation Bar Inset Fix (Actually Bundled)**: Rebuilds `lg_helpers_dec20.mpe` from Java sources in CI during release. `LiquidGlassNavBarHelper.extractBottomNavInset()` now checks `systemBars()`, `navigationBars()`, `displayCutout()`, `getInsetsIgnoringVisibility()`, `getRootWindowInsets()`, and falls back to `navigation_bar_height` when `navigation_mode == 0` (3-button navigation) so the dock never renders behind the 3-button bar.
+- **Reduced Volume Gesture Sensitivity**: Patched `ov_speed_gestures.mpe` (`Lo20/f;->onScroll`) to raise the volume swipe accumulator threshold from `±30px` to `±110px` to prevent accidental volume changes.
+- **Medium-Sized Video Player Bottom Icons (Actually Bundled)**: Rebuilt with `44dp`/`48dp` bottom toolbar icons (`5dp` padding) and `48dp` play/pause icon.
 
 ---
 

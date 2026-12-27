@@ -1,3 +1,9 @@
+## [1.6.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.6.0...v1.6.1) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* position Next Episode Dub/Sub label directly below episode title via ViewOverlay ([58658f2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/58658f285b6de3a245efe93109f2361cc15da8f8))
+
 ## [1.6.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.5.0...v1.6.0) (2026-12-27)
 
 ### ✨ New Features

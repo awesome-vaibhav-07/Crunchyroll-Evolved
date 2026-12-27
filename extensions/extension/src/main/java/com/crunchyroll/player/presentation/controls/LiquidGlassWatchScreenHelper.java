@@ -876,19 +876,24 @@ public class LiquidGlassWatchScreenHelper {
                 titleTextBottomInCard = titleTopInCard + titleTv.getHeight() - titleTv.getTotalPaddingBottom();
             }
 
-            // Safety guard: never allow label to sit over the left thumbnail
+            // Safety guard: only defer if title truly overlaps the thumbnail interior;
+            // never hide when Crunchyroll uses a normal 4-8dp gap between thumbnail and title!
+            int labelLeft = titleLeftInCard;
             if (thumb != null && thumb.getWidth() > 0) {
                 int[] thumbLoc = new int[2];
                 thumb.getLocationInWindow(thumbLoc);
                 int thumbRightInCard = (thumbLoc[0] - cardLoc[0]) + thumb.getWidth();
-                int minLeft = thumbRightInCard + LiquidGlassNavBarHelper.dp(ctx, 10f);
-                if (titleLeftInCard < minLeft) {
+                if (titleLeftInCard < thumbRightInCard - LiquidGlassNavBarHelper.dp(ctx, 16f)) {
                     // Title hasn't finished positioning right of thumbnail yet — defer to next layout pass
                     card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(-1));
                     card.setTag(TAG_NEXT_EP_LANG_KEY, null);
                     hideNextEpisodeLangLabel(card);
                     wireCardLayoutListener(ctx, rv, card);
                     return;
+                }
+                int minClearLeft = thumbRightInCard + LiquidGlassNavBarHelper.dp(ctx, 2f);
+                if (labelLeft < minClearLeft && minClearLeft + LiquidGlassNavBarHelper.dp(ctx, 48f) < card.getWidth()) {
+                    labelLeft = minClearLeft;
                 }
             }
 
@@ -917,19 +922,23 @@ public class LiquidGlassWatchScreenHelper {
             int labelH = drawable.getIntrinsicHeight();
             int gapBelowTitle = LiquidGlassNavBarHelper.dp(ctx, 10f);
             int labelTop = titleTextBottomInCard + gapBelowTitle;
-            int maxTop = card.getHeight() - labelH - LiquidGlassNavBarHelper.dp(ctx, 10f);
+            int maxTop = card.getHeight() - labelH - LiquidGlassNavBarHelper.dp(ctx, 8f);
             if (labelTop > maxTop) {
-                labelTop = Math.max(titleTextBottomInCard + LiquidGlassNavBarHelper.dp(ctx, 3f), maxTop);
+                labelTop = Math.max(titleTextBottomInCard + LiquidGlassNavBarHelper.dp(ctx, 2f), maxTop);
             }
 
-            int rightLimit = findRightLimitBeforeDownload(ctx, card, cardLoc, titleLeftInCard, labelTop);
-            int availableW = Math.max(0, rightLimit - titleLeftInCard);
-            int labelW = Math.min(drawable.getIntrinsicWidth(), availableW);
+            int rightLimit = findRightLimitBeforeDownload(ctx, card, cardLoc, labelLeft, labelTop);
+            int availableW = Math.max(0, rightLimit - labelLeft);
+            int intrinsicW = drawable.getIntrinsicWidth();
+            // Never collapse label to tiny sliver due to an inner decorative view
+            int labelW = (availableW >= intrinsicW || availableW >= LiquidGlassNavBarHelper.dp(ctx, 40f))
+                    ? Math.min(intrinsicW, Math.max(availableW, 0))
+                    : Math.min(intrinsicW, Math.max(0, card.getWidth() - labelLeft - LiquidGlassNavBarHelper.dp(ctx, 12f)));
 
-            String posSig = key + "@" + titleLeftInCard + "," + labelTop + "," + labelW + "," + labelH;
+            String posSig = key + "@" + labelLeft + "," + labelTop + "," + labelW + "," + labelH;
             Object prevKey = card.getTag(TAG_NEXT_EP_LANG_KEY);
             if (!posSig.equals(prevKey)) {
-                drawable.setBounds(titleLeftInCard, labelTop, titleLeftInCard + labelW, labelTop + labelH);
+                drawable.setBounds(labelLeft, labelTop, labelLeft + labelW, labelTop + labelH);
                 card.invalidate();
                 card.setTag(TAG_NEXT_EP_LANG_KEY, posSig);
             }
@@ -974,7 +983,8 @@ public class LiquidGlassWatchScreenHelper {
                 c.getLocationInWindow(loc);
                 int left = loc[0] - cardLoc[0];
                 int bottom = (loc[1] - cardLoc[1]) + c.getHeight();
-                if (left > labelLeft + LiquidGlassNavBarHelper.dp(ctx, 20f)
+                // Only treat icons positioned further right (download/overflow buttons) as right boundary
+                if (left > labelLeft + LiquidGlassNavBarHelper.dp(ctx, 64f)
                         && bottom >= labelTop - LiquidGlassNavBarHelper.dp(ctx, 6f)) {
                     int candidate = left - LiquidGlassNavBarHelper.dp(ctx, 8f);
                     if (candidate < best) best = candidate;

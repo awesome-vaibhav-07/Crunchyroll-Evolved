@@ -179,9 +179,12 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
-## Recent Fixes & Improvements (v1.6.1)
+## Recent Fixes & Improvements (v1.6.2)
 
-- **Relocated Next Episode Dub/Sub Label**: Replaced the `ConstraintLayout` child injection (which fell back to `(0, 0)` over the thumbnail when R8 obfuscated layout params) with `NextEpLangDrawable` rendered directly onto the Next Episode card's `ViewOverlay` at exact measured coordinates right beneath the episode title, aligned with the title's left edge and bounded before the Download button.
+- **Fix Next Episode Dub/Sub Label Visibility**: Relaxed the overly strict thumbnail-to-title clearance check (`10dp` gap hid the label on standard `8dp`-spaced layouts) and right-boundary icon scan (`64dp` minimum offset) in `LiquidGlassWatchScreenHelper` so `◆ Dub | Sub` / `◆ Dub` / `◆ Sub` reliably renders directly beneath the upcoming episode title.
+
+### Previous (v1.6.1)
+- **Relocated Next Episode Dub/Sub Label**: Switched to `NextEpLangDrawable` rendered directly onto the Next Episode card's `ViewOverlay` at exact measured coordinates right beneath the episode title.
 
 ### Previous (v1.6.0)
 - **Next Episode Card Dub/Sub Availability Label**: Added a dynamic availability label (`◆ Dub | Sub`, `◆ Dub`, `◆ Sub`, or hidden) reusing the per-episode metadata resolver from `LiquidGlassShowPageHelper`.

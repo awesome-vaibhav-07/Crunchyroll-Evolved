@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T11:29:42",
-  "description": "## [1.4.4](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.3...v1.4.4) (2026-12-25)\n\n### 🐛 Bug Fixes\n\n* fix Compose 3-button nav overlap, refine player icon size, revert gesture sensitivity ([a729339](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/a7293394a6621d4f5b4b8f72c4df272c42f65263))",
-  "download_url": "https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.4.4/patches-1.4.4.mpp",
+  "created_at": "2026-12-27T06:25:14",
+  "description": "## [1.5.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.4...v1.5.0) (2026-12-27)\n\n### ✨ New Features\n\n* add episode Dub/Sub availability indicators on thumbnail overlay ([33ee330](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/33ee330c068ead66777dfe199e2b25db5840d17e))",
+  "download_url": "https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.5.0/patches-1.5.0.mpp",
   "signature_download_url": "",
-  "version": "1.4.4"
+  "version": "1.5.0"
 }

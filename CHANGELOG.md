@@ -1,3 +1,9 @@
+## [1.6.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.5.0...v1.6.0) (2026-12-27)
+
+### ✨ New Features
+
+* add Dub/Sub availability label in Next Episode card ([b7d1e82](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/b7d1e828a28238f8d4cff3c11afe57224b531e6f))
+
 ## [1.5.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.4...v1.5.0) (2026-12-27)
 
 ### ✨ New Features

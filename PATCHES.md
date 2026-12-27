@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.5.0** (`main`) · **13 patches** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0** (`main`) · **13 patches** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -22,6 +22,6 @@
 | **Skip Intro / Credits Translucent Glass** | Restyles Compose SkipSegmentButton and overlay skip buttons (Intro, Credits, Recap, Preview) to 50% translucent frosted dark glass (#8023252B / #80121620). |
 | **Speed (0.25x-4x), Aspect Ratio &amp; Gestures HUD** | Direct playback speed slider (0.25x-4.00x) with hold-and-swipe boost, 5 aspect ratio/crop modes with zoom &amp; pan, center double-tap play/pause, subtitle drag zone, and vertical brightness/volume swipe HUD. |
 | **Subtitle Drag, Pinch Resize &amp; Auto-Lift** | Long-press subtitles to drag vertical offset and pinch-resize scale with separate portrait/landscape persistence and dynamic lifting above player controls. |
-| **Watch Screen Portrait Glass Details** | Liquid Glass styling for portrait WatchScreenActivity: glowing episode header/actions card, Content Advisory warm-orange rim glow card, clean Next Episode section header, and centered All Episodes pill. |
+| **Watch Screen Portrait Glass Details** | Liquid Glass styling for portrait WatchScreenActivity: glowing episode header/actions card, Content Advisory warm-orange rim glow card, clean Next Episode section header with dynamic Dub/Sub availability label, and centered All Episodes pill. |
 
 ---

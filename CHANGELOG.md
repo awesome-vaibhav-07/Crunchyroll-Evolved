@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.4...v1.5.0) (2026-12-27)
+
+### ✨ New Features
+
+* add episode Dub/Sub availability indicators on thumbnail overlay ([33ee330](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/33ee330c068ead66777dfe199e2b25db5840d17e))
+
 ## [1.4.4](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.4.3...v1.4.4) (2026-12-25)
 
 ### 🐛 Bug Fixes

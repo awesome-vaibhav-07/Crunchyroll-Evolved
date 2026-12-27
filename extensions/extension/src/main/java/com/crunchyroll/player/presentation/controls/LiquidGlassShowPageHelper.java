@@ -79,10 +79,10 @@ public class LiquidGlassShowPageHelper {
     private static final int TAG_IS_FEATURED_MUSIC = 0x7f0b774b;
     private static final int BRAND_ORANGE = LiquidGlassNavBarHelper.BRAND_ORANGE;
 
-    private static final int AVAIL_UNKNOWN = -1;
-    private static final int AVAIL_NEITHER = 0;
-    private static final int AVAIL_DUB = 1;
-    private static final int AVAIL_SUB = 2;
+    static final int AVAIL_UNKNOWN = -1;
+    static final int AVAIL_NEITHER = 0;
+    static final int AVAIL_DUB = 1;
+    static final int AVAIL_SUB = 2;
 
     private static final Pattern DUB_WORD_PATTERN = Pattern.compile("\\bdub(bed|s)?\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern SUB_WORD_PATTERN = Pattern.compile("\\bsub(titled|titles|s)?\\b", Pattern.CASE_INSENSITIVE);
@@ -2040,7 +2040,7 @@ public class LiquidGlassShowPageHelper {
     // RecyclerView / Adapter reflection helpers (cached per class)
     // -------------------------------------------------------------------------
 
-    private static int resolveAdapterPosition(ViewGroup rv, View itemView) {
+    static int resolveAdapterPosition(ViewGroup rv, View itemView) {
         if (rv == null || itemView == null) return -1;
         Class<?> rvCls = rv.getClass();
         Method posMethod;
@@ -2064,7 +2064,7 @@ public class LiquidGlassShowPageHelper {
         }
     }
 
-    private static Object resolveAdapterItem(ViewGroup rv, int position) {
+    static Object resolveAdapterItem(ViewGroup rv, int position) {
         if (rv == null || position < 0) return null;
         Object adapter = getRecyclerAdapter(rv);
         if (adapter == null) return null;
@@ -2179,7 +2179,7 @@ public class LiquidGlassShowPageHelper {
         }
     }
 
-    private static String extractEpisodeId(Object model) {
+    static String extractEpisodeId(Object model) {
         if (model == null) return null;
         IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<Object, Boolean>();
         return extractEpisodeIdRecursive(model, visited, 0);
@@ -2220,7 +2220,27 @@ public class LiquidGlassShowPageHelper {
         return null;
     }
 
-    private static int resolveAvailabilityFromModel(Object model) {
+    static int resolveAvailabilityCached(Object model) {
+        if (model == null) return AVAIL_UNKNOWN;
+        String episodeId = extractEpisodeId(model);
+        if (episodeId != null && !episodeId.isEmpty()) {
+            synchronized (AVAILABILITY_CACHE) {
+                Integer cached = AVAILABILITY_CACHE.get(episodeId);
+                if (cached != null) {
+                    return cached.intValue();
+                }
+            }
+        }
+        int flags = resolveAvailabilityFromModel(model);
+        if (episodeId != null && !episodeId.isEmpty() && flags != AVAIL_UNKNOWN) {
+            synchronized (AVAILABILITY_CACHE) {
+                AVAILABILITY_CACHE.put(episodeId, Integer.valueOf(flags));
+            }
+        }
+        return flags;
+    }
+
+    static int resolveAvailabilityFromModel(Object model) {
         if (model == null) return AVAIL_UNKNOWN;
         AvailState state = new AvailState();
         IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<Object, Boolean>();

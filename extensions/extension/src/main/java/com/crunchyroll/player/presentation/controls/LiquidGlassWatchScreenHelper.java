@@ -18,6 +18,11 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -30,6 +35,13 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Liquid Glass styling for the portrait Video Player details screen (WatchScreenActivity):
@@ -46,7 +58,14 @@ public class LiquidGlassWatchScreenHelper {
     private static final int TAG_STYLED = 0x7f0b7761;
     private static final int TAG_WIRED = 0x7f0b7762;
     private static final int TAG_HEADER_CLEAR = 0x7f0b7763;
+    private static final int TAG_NEXT_EP_LANG_LABEL = 0x7f0b7764;
+    private static final int TAG_NEXT_EP_LANG_KEY = 0x7f0b7765;
+    private static final int TAG_NEXT_EP_LANG_POS = 0x7f0b7766;
+    private static final String TAG_LANG_VIEW_MARKER = "LG_NEXT_EP_LANG_LABEL";
     private static final int BRAND_ORANGE = LiquidGlassNavBarHelper.BRAND_ORANGE;
+
+    private static final Pattern DURATION_ONLY_PATTERN = Pattern.compile(
+            "^(\\d{1,3}\\s*[mhMH](\\s*\\d{1,2}\\s*[msMS])?|\\d{1,2}:\\d{2}(:\\d{2})?)$");
 
     public static void attachToWatchScreenActivity(final Activity activity) {
         if (activity == null) return;
@@ -387,22 +406,43 @@ public class LiquidGlassWatchScreenHelper {
                     @Override
                     public void onChildViewAdded(View parent, View child) {
                         if (LiquidGlassNavBarHelper.isLiquidGlassEnabledCached()) {
-                            styleNextEpisodeItem(ctx, child);
+                            styleNextEpisodeItem(ctx, rv, child);
                         }
                     }
 
                     @Override
                     public void onChildViewRemoved(View parent, View child) {}
                 });
+                rv.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                    @Override
+                    public boolean onPreDraw() {
+                        if (!LiquidGlassNavBarHelper.isLiquidGlassEnabledCached()) return true;
+                        reconcileNextEpisodeItems(ctx, rv);
+                        return true;
+                    }
+                });
             }
 
-            for (int i = 0; i < rv.getChildCount(); i++) {
-                styleNextEpisodeItem(ctx, rv.getChildAt(i));
+            reconcileNextEpisodeItems(ctx, rv);
+        }
+    }
+
+    private static void reconcileNextEpisodeItems(Context ctx, ViewGroup rv) {
+        for (int i = 0; i < rv.getChildCount(); i++) {
+            View child = rv.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) continue;
+            if (!Integer.valueOf(1).equals(child.getTag(TAG_STYLED))
+                    && !Integer.valueOf(1).equals(child.getTag(TAG_HEADER_CLEAR))) {
+                styleNextEpisodeItem(ctx, rv, child);
+            } else if (hasLargeThumbnail(ctx, child)) {
+                updateNextEpisodeLangLabel(ctx, rv, child);
+            } else {
+                hideNextEpisodeLangLabel(child);
             }
         }
     }
 
-    private static void styleNextEpisodeItem(Context ctx, View item) {
+    private static void styleNextEpisodeItem(Context ctx, ViewGroup rv, View item) {
         if (item == null || item.getVisibility() != View.VISIBLE) return;
 
         // Only wrap REAL episode cards (items containing a thumbnail image >= 48dp).
@@ -410,6 +450,7 @@ public class LiquidGlassWatchScreenHelper {
         if (!hasLargeThumbnail(ctx, item)) {
             item.setTag(TAG_HEADER_CLEAR, 1);
             item.setTag(TAG_STYLED, null);
+            hideNextEpisodeLangLabel(item);
             item.setBackgroundColor(Color.TRANSPARENT);
             if (Build.VERSION.SDK_INT >= 21) {
                 item.setClipToOutline(false);
@@ -429,6 +470,7 @@ public class LiquidGlassWatchScreenHelper {
         applyGlowCard(ctx, item, 18f, 12f, 6f, 10f, 10f);
         clearInnerDarkBackgrounds(item, true);
         roundThumbnailsAndTintProgress(ctx, item);
+        updateNextEpisodeLangLabel(ctx, rv, item);
     }
 
     private static void styleSectionHeaderTexts(Context ctx, View v) {
@@ -756,5 +798,417 @@ public class LiquidGlassWatchScreenHelper {
             }
         }
         return null;
+    }
+
+    // =========================================================================
+    // Next Episode Card Dub / Sub Availability Label ("◆ Dub | Sub")
+    // Reuses LiquidGlassShowPageHelper dynamic metadata resolver (no hardcoding)
+    // =========================================================================
+
+    private static void updateNextEpisodeLangLabel(Context ctx, ViewGroup rv, View card) {
+        if (ctx == null || rv == null || card == null) return;
+        try {
+            int pos = LiquidGlassShowPageHelper.resolveAdapterPosition(rv, card);
+            if (pos < 0) {
+                card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(-1));
+                hideNextEpisodeLangLabel(card);
+                return;
+            }
+
+            Object model = LiquidGlassShowPageHelper.resolveAdapterItem(rv, pos);
+            if (model == null) {
+                card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(-1));
+                hideNextEpisodeLangLabel(card);
+                return;
+            }
+
+            String clsName = model.getClass().getName();
+            if (clsName.contains("HeaderAsset") || clsName.contains("SeasonHeader")
+                    || clsName.contains("SeasonNavigator") || clsName.contains("AssetsToolsHeader")) {
+                card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(pos));
+                hideNextEpisodeLangLabel(card);
+                return;
+            }
+
+            String episodeId = LiquidGlassShowPageHelper.extractEpisodeId(model);
+            int flags = LiquidGlassShowPageHelper.resolveAvailabilityCached(model);
+            String key = pos + "|" + (episodeId != null ? episodeId : "") + "|" + flags;
+
+            Object prevKey = card.getTag(TAG_NEXT_EP_LANG_KEY);
+            Object prevLabel = card.getTag(TAG_NEXT_EP_LANG_LABEL);
+            if (key.equals(prevKey) && (flags <= LiquidGlassShowPageHelper.AVAIL_NEITHER || prevLabel instanceof TextView)) {
+                return;
+            }
+
+            if (flags <= LiquidGlassShowPageHelper.AVAIL_NEITHER) {
+                card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(pos));
+                card.setTag(TAG_NEXT_EP_LANG_KEY, key);
+                hideNextEpisodeLangLabel(card);
+                return;
+            }
+
+            TextView titleTv = findNextEpisodeTitleView(ctx, card);
+            if (titleTv == null || !(titleTv.getParent() instanceof ViewGroup)) {
+                // Title not laid out/bound yet — leave pending so next pre-draw attaches cleanly
+                card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(-1));
+                card.setTag(TAG_NEXT_EP_LANG_KEY, null);
+                return;
+            }
+
+            TextView label = ensureNextEpisodeLangLabel(ctx, card, titleTv);
+            if (label == null) {
+                card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(-1));
+                card.setTag(TAG_NEXT_EP_LANG_KEY, null);
+                return;
+            }
+
+            CharSequence formatted = formatAvailabilityText(flags);
+            if (formatted == null) {
+                label.setVisibility(View.GONE);
+            } else {
+                label.setText(formatted);
+                label.setVisibility(View.VISIBLE);
+            }
+
+            card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(pos));
+            card.setTag(TAG_NEXT_EP_LANG_KEY, key);
+        } catch (Throwable ignored) {
+            hideNextEpisodeLangLabel(card);
+        }
+    }
+
+    private static void hideNextEpisodeLangLabel(View card) {
+        if (card == null) return;
+        card.setTag(TAG_NEXT_EP_LANG_KEY, null);
+        Object existing = card.getTag(TAG_NEXT_EP_LANG_LABEL);
+        if (existing instanceof TextView) {
+            ((TextView) existing).setVisibility(View.GONE);
+        } else if (card instanceof ViewGroup) {
+            View tagged = card.findViewWithTag(TAG_LANG_VIEW_MARKER);
+            if (tagged != null) {
+                tagged.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private static CharSequence formatAvailabilityText(int flags) {
+        boolean dub = (flags & LiquidGlassShowPageHelper.AVAIL_DUB) != 0;
+        boolean sub = (flags & LiquidGlassShowPageHelper.AVAIL_SUB) != 0;
+        String body;
+        if (dub && sub) {
+            body = "Dub | Sub";
+        } else if (dub) {
+            body = "Dub";
+        } else if (sub) {
+            body = "Sub";
+        } else {
+            return null;
+        }
+        String full = "\u25C6 " + body; // ◆ Dub | Sub
+        SpannableString ss = new SpannableString(full);
+        ss.setSpan(new RelativeSizeSpan(0.70f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ss.setSpan(new ForegroundColorSpan(0xD9FFFFFF), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ss.setSpan(new ForegroundColorSpan(0xEBFFFFFF), 1, full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return ss;
+    }
+
+    private static TextView ensureNextEpisodeLangLabel(Context ctx, View card, TextView titleTv) {
+        ViewGroup parent = (ViewGroup) titleTv.getParent();
+        TextView label = null;
+        Object existing = card.getTag(TAG_NEXT_EP_LANG_LABEL);
+        if (existing instanceof TextView) {
+            label = (TextView) existing;
+            if (label.getParent() != parent) {
+                if (label.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) label.getParent()).removeView(label);
+                }
+                label = null;
+            }
+        }
+        if (label == null) {
+            View byTag = parent.findViewWithTag(TAG_LANG_VIEW_MARKER);
+            if (byTag instanceof TextView) {
+                label = (TextView) byTag;
+            }
+        }
+        if (label == null) {
+            label = new TextView(ctx);
+            label.setId(View.generateViewId());
+            label.setTag(TAG_LANG_VIEW_MARKER);
+            label.setSingleLine(true);
+            label.setMaxLines(1);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setIncludeFontPadding(false);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            label.setTextColor(0xEBFFFFFF);
+            label.setBackgroundColor(Color.TRANSPARENT);
+            if (titleTv.getTypeface() != null) {
+                label.setTypeface(titleTv.getTypeface(), android.graphics.Typeface.NORMAL);
+            }
+            if (Build.VERSION.SDK_INT >= 21) {
+                label.setLetterSpacing(0.01f);
+            }
+
+            if (!attachLabelBelowTitle(ctx, parent, titleTv, label)) {
+                return null;
+            }
+        }
+        card.setTag(TAG_NEXT_EP_LANG_LABEL, label);
+        return label;
+    }
+
+    private static boolean attachLabelBelowTitle(Context ctx, ViewGroup parent, TextView titleTv, TextView label) {
+        int topGap = LiquidGlassNavBarHelper.dp(ctx, 5f);
+        String parentCls = parent.getClass().getName();
+
+        // 1. LinearLayout: insert directly right after titleTv
+        if (parent instanceof LinearLayout) {
+            LinearLayout ll = (LinearLayout) parent;
+            if (ll.getOrientation() == LinearLayout.VERTICAL) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+                lp.topMargin = topGap;
+                ViewGroup.LayoutParams titleLp = titleTv.getLayoutParams();
+                if (titleLp instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams tmlp = (ViewGroup.MarginLayoutParams) titleLp;
+                    lp.leftMargin = tmlp.leftMargin;
+                    lp.rightMargin = tmlp.rightMargin;
+                    if (Build.VERSION.SDK_INT >= 17) {
+                        lp.setMarginStart(tmlp.getMarginStart());
+                        lp.setMarginEnd(tmlp.getMarginEnd());
+                    }
+                }
+                int idx = parent.indexOfChild(titleTv);
+                parent.addView(label, idx >= 0 ? idx + 1 : -1, lp);
+                return true;
+            }
+        }
+
+        // Ensure titleTv has an ID for RelativeLayout / ConstraintLayout anchoring
+        if (titleTv.getId() == View.NO_ID) {
+            titleTv.setId(View.generateViewId());
+        }
+
+        // 2. RelativeLayout: place directly below titleTv sharing exact start/end bounds
+        if (parent instanceof RelativeLayout) {
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            lp.addRule(RelativeLayout.BELOW, titleTv.getId());
+            if (Build.VERSION.SDK_INT >= 17) {
+                lp.addRule(RelativeLayout.ALIGN_START, titleTv.getId());
+                lp.addRule(RelativeLayout.ALIGN_END, titleTv.getId());
+            } else {
+                lp.addRule(RelativeLayout.ALIGN_LEFT, titleTv.getId());
+                lp.addRule(RelativeLayout.ALIGN_RIGHT, titleTv.getId());
+            }
+            lp.topMargin = topGap;
+            parent.addView(label, lp);
+            return true;
+        }
+
+        // 3. ConstraintLayout (via reflection since compile_only_stubs.jar does not include ConstraintLayout)
+        if (parentCls.contains("ConstraintLayout")) {
+            try {
+                ViewGroup.LayoutParams titleLp = titleTv.getLayoutParams();
+                Class<?> lpCls = titleLp.getClass();
+                Constructor<?> ctor = lpCls.getConstructor(int.class, int.class);
+                Object newLp = ctor.newInstance(
+                        Integer.valueOf(0), // MATCH_CONSTRAINT so text shares title's exact end bound (never overlaps download btn)
+                        Integer.valueOf(ViewGroup.LayoutParams.WRAP_CONTENT)
+                );
+
+                int sToS = copyConstraintInt(lpCls, titleLp, newLp, "startToStart");
+                int sToE = copyConstraintInt(lpCls, titleLp, newLp, "startToEnd");
+                int eToS = copyConstraintInt(lpCls, titleLp, newLp, "endToStart");
+                int eToE = copyConstraintInt(lpCls, titleLp, newLp, "endToEnd");
+                int lToL = copyConstraintInt(lpCls, titleLp, newLp, "leftToLeft");
+                int lToR = copyConstraintInt(lpCls, titleLp, newLp, "leftToRight");
+                int rToL = copyConstraintInt(lpCls, titleLp, newLp, "rightToLeft");
+                int rToR = copyConstraintInt(lpCls, titleLp, newLp, "rightToRight");
+
+                boolean hasStart = (sToS != -1 || sToE != -1 || lToL != -1 || lToR != -1);
+                boolean hasEnd = (eToS != -1 || eToE != -1 || rToL != -1 || rToR != -1);
+                if (!hasStart) {
+                    setConstraintInt(lpCls, newLp, "startToStart", titleTv.getId());
+                }
+                if (!hasEnd && newLp instanceof ViewGroup.LayoutParams) {
+                    // Use WRAP_CONTENT when no explicit end constraint exists so short titles never clip "◆ Dub | Sub"
+                    ((ViewGroup.LayoutParams) newLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                } else if (hasStart && hasEnd && newLp instanceof ViewGroup.LayoutParams) {
+                    // Keep exact title bounds with constrainedWidth so label never overlaps the Download button
+                    ((ViewGroup.LayoutParams) newLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                }
+
+                setConstraintInt(lpCls, newLp, "topToBottom", titleTv.getId());
+                setConstraintInt(lpCls, newLp, "topToTop", -1);
+                setConstraintInt(lpCls, newLp, "bottomToTop", -1);
+                setConstraintInt(lpCls, newLp, "bottomToBottom", -1);
+                setConstraintFloat(lpCls, newLp, "horizontalBias", 0f);
+                setConstraintBool(lpCls, newLp, "constrainedWidth", true);
+
+                if (newLp instanceof ViewGroup.MarginLayoutParams && titleLp instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams nlp = (ViewGroup.MarginLayoutParams) newLp;
+                    ViewGroup.MarginLayoutParams tlp = (ViewGroup.MarginLayoutParams) titleLp;
+                    nlp.leftMargin = tlp.leftMargin;
+                    nlp.rightMargin = tlp.rightMargin;
+                    if (Build.VERSION.SDK_INT >= 17) {
+                        nlp.setMarginStart(tlp.getMarginStart());
+                        nlp.setMarginEnd(tlp.getMarginEnd());
+                    }
+                    nlp.topMargin = topGap;
+                    nlp.bottomMargin = 0;
+                    parent.addView(label, nlp);
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        // 4. Generic ViewGroup fallback (if title sits inside an unexpected container)
+        ViewGroup.MarginLayoutParams flp = new ViewGroup.MarginLayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        flp.topMargin = topGap;
+        parent.addView(label, flp);
+        return true;
+    }
+
+    private static int copyConstraintInt(Class<?> lpCls, Object src, Object dst, String fieldName) {
+        try {
+            Field f = lpCls.getField(fieldName);
+            int val = f.getInt(src);
+            f.setInt(dst, val);
+            return val;
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    private static void setConstraintInt(Class<?> lpCls, Object dst, String fieldName, int value) {
+        try {
+            lpCls.getField(fieldName).setInt(dst, value);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void setConstraintFloat(Class<?> lpCls, Object dst, String fieldName, float value) {
+        try {
+            lpCls.getField(fieldName).setFloat(dst, value);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void setConstraintBool(Class<?> lpCls, Object dst, String fieldName, boolean value) {
+        try {
+            lpCls.getField(fieldName).setBoolean(dst, value);
+        } catch (Throwable ignored) {}
+    }
+
+    private static TextView findNextEpisodeTitleView(Context ctx, View card) {
+        List<TextView> candidates = new ArrayList<TextView>();
+        collectCandidateTitleViews(card, candidates);
+        if (candidates.isEmpty()) return null;
+
+        ImageView thumb = findLargestThumb(ctx, card);
+        int thumbRightX = 0;
+        boolean hasThumbPos = false;
+        if (thumb != null && thumb.getWidth() > 0) {
+            int[] loc = new int[2];
+            thumb.getLocationInWindow(loc);
+            thumbRightX = loc[0] + thumb.getWidth();
+            hasThumbPos = true;
+        }
+
+        TextView best = null;
+        float bestScore = -1f;
+        float scaledDensity = Math.max(0.5f, ctx.getResources().getDisplayMetrics().scaledDensity);
+        for (int i = 0; i < candidates.size(); i++) {
+            TextView tv = candidates.get(i);
+            CharSequence cs = tv.getText();
+            if (cs == null) continue;
+            String text = cs.toString().trim();
+            if (text.isEmpty()) continue;
+
+            // Skip duration pills ("24m", "23:45"), status badges ("Watched", "New"), or language tags
+            if (DURATION_ONLY_PATTERN.matcher(text).matches()) continue;
+            String lower = text.toLowerCase(Locale.US);
+            if (lower.equals("watched") || lower.equals("new") || lower.equals("next episode")
+                    || lower.equals("up next") || lower.equals("sub") || lower.equals("dub")
+                    || lower.equals("sub | dub") || lower.equals("dub | sub")
+                    || lower.equals("subtitled") || lower.equals("dubbed")
+                    || lower.equals("sub | dubbed") || lower.equals("dubbed | sub")) {
+                continue;
+            }
+
+            float sp = tv.getTextSize() / scaledDensity;
+            if (sp <= 10.5f && text.length() <= 10) continue;
+
+            float score = sp * 2f + Math.min(24f, text.length() * 0.4f);
+            if (hasThumbPos && tv.getWidth() > 0) {
+                int[] tLoc = new int[2];
+                tv.getLocationInWindow(tLoc);
+                if (tLoc[0] >= thumbRightX - LiquidGlassNavBarHelper.dp(ctx, 8f)) {
+                    score += 100f;
+                } else {
+                    // Text sitting over the thumbnail (e.g. duration or badge) — strongly deprioritize
+                    score -= 100f;
+                }
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = tv;
+            }
+        }
+        return best;
+    }
+
+    private static void collectCandidateTitleViews(View v, List<TextView> out) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return;
+        if (TAG_LANG_VIEW_MARKER.equals(v.getTag())) return;
+        if (v instanceof TextView) {
+            out.add((TextView) v);
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                collectCandidateTitleViews(vg.getChildAt(i), out);
+            }
+        }
+    }
+
+    private static ImageView findLargestThumb(Context ctx, View v) {
+        ImageView[] best = new ImageView[1];
+        int[] bestArea = new int[] { 0 };
+        int minW = LiquidGlassNavBarHelper.dp(ctx, 48f);
+        int minH = LiquidGlassNavBarHelper.dp(ctx, 40f);
+        findLargestThumbRec(v, minW, minH, best, bestArea);
+        return best[0];
+    }
+
+    private static void findLargestThumbRec(View v, int minW, int minH, ImageView[] best, int[] bestArea) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof ImageView) {
+            ImageView iv = (ImageView) v;
+            ViewGroup.LayoutParams lp = iv.getLayoutParams();
+            int w = Math.max(iv.getWidth(), lp != null && lp.width > 0 ? lp.width : 0);
+            int h = Math.max(iv.getHeight(), lp != null && lp.height > 0 ? lp.height : 0);
+            if (w >= minW || h >= minH) {
+                int area = Math.max(1, w) * Math.max(1, h);
+                if (area > bestArea[0]) {
+                    bestArea[0] = area;
+                    best[0] = iv;
+                }
+            }
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                findLargestThumbRec(vg.getChildAt(i), minW, minH, best, bestArea);
+            }
+        }
     }
 }

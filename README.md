@@ -179,14 +179,17 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
-## Recent Fixes & Improvements (v1.5.0)
+## Recent Fixes & Improvements (v1.6.0)
 
-- **Episode Dub/Sub Availability Indicators**: Added compact dark translucent liquid-glass badges (`~80–82%` opacity, subtle white rim, crisp white vector icons) overlaid via `ViewOverlay` at the bottom-left corner of each episode thumbnail (`6dp` left/bottom margin) inside the Show Page Episodes list:
-  - **Dub + Sub**: Headphones + CC icon
-  - **Dub only**: Headphones icon
-  - **Sub only**: CC icon
-  - **Neither / Undetermined**: No indicator (never hardcodes availability or falls back to series-level metadata)
-  - Dynamically inspects per-episode metadata (`PlayableAssetUiModel`, `PlayableAsset`, `Episode`, `EpisodeMetadata`, `versions`, `audioLocales`, `subtitleLocales`, `isDubbed`/`isSubbed`, `MediaLanguageModel`) with bounded LRU caching keyed by episode ID and zero layout changes (preserves thumbnails, Watched badge, Download, overflow menus, and smooth scrolling).
+- **Next Episode Card Dub/Sub Availability Label**: Added a dynamic availability label directly below the upcoming episode title inside the `WatchScreenActivity` Next Episode card, reusing the existing per-episode metadata resolver from `LiquidGlassShowPageHelper`:
+  - **Dub + Sub**: `◆ Dub | Sub`
+  - **Dub only**: `◆ Dub`
+  - **Sub only**: `◆ Sub`
+  - **Neither / Undetermined**: Hidden (`View.GONE`)
+  - Automatically updates when the upcoming episode changes, matches the existing font/theme, preserves thumbnail, duration, Download button, and episode-list badges, and mirrors the title's layout bounds so it never overlaps the Download button.
+
+### Previous (v1.5.0)
+- **Episode Dub/Sub Availability Indicators**: Added compact dark translucent liquid-glass badges (`~80–82%` opacity, subtle white rim, crisp white vector icons) overlaid via `ViewOverlay` at the bottom-left corner of each episode thumbnail (`6dp` left/bottom margin) inside the Show Page Episodes list.
 
 ### Previous (v1.4.4)
 - **3-Button Navigation Bar Fix (Compose `MobileMainActivity` + View)**: `LiquidGlassNavBarHelper` applies bottom padding directly to `android.R.id.content` when 3-button/2-button navigation is active.

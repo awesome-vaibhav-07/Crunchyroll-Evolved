@@ -1,3 +1,9 @@
+## [1.6.2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.6.1...v1.6.2) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* fix Next Episode Dub/Sub label visibility by relaxing clearance guards ([10ca914](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/10ca914d62afaa3e7ae23fd1115d763c97a9c2f4))
+
 ## [1.6.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.6.0...v1.6.1) (2026-12-27)
 
 ### 🐛 Bug Fixes

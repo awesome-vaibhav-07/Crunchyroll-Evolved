@@ -179,10 +179,18 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
-## Recent Fixes & Improvements (v1.4.4)
+## Recent Fixes & Improvements (v1.5.0)
 
-- **3-Button Navigation Bar Fix (Compose `MobileMainActivity` + View)**: `LiquidGlassNavBarHelper` now applies bottom padding directly to `android.R.id.content` (with a pure black navigation bar background) when 3-button/2-button navigation is active in Jetpack Compose `MobileMainActivity`, lifting both the floating Liquid Glass nav bar (`MobileBottomNavigation`) and page content cleanly above the 3-button bar. Gesture navigation remains edge-to-edge.
-- **Balanced Video Player Bottom Icons**: Adjusted bottom toolbar buttons from `44dp`/`48dp` (`5dp` padding) down slightly to `42dp`/`46dp` (`7dp` padding, matching `46dp` play/pause icon) — medium size without being oversized.
+- **Episode Dub/Sub Availability Indicators**: Added compact dark translucent liquid-glass badges (`~80–82%` opacity, subtle white rim, crisp white vector icons) overlaid via `ViewOverlay` at the bottom-left corner of each episode thumbnail (`6dp` left/bottom margin) inside the Show Page Episodes list:
+  - **Dub + Sub**: Headphones + CC icon
+  - **Dub only**: Headphones icon
+  - **Sub only**: CC icon
+  - **Neither / Undetermined**: No indicator (never hardcodes availability or falls back to series-level metadata)
+  - Dynamically inspects per-episode metadata (`PlayableAssetUiModel`, `PlayableAsset`, `Episode`, `EpisodeMetadata`, `versions`, `audioLocales`, `subtitleLocales`, `isDubbed`/`isSubbed`, `MediaLanguageModel`) with bounded LRU caching keyed by episode ID and zero layout changes (preserves thumbnails, Watched badge, Download, overflow menus, and smooth scrolling).
+
+### Previous (v1.4.4)
+- **3-Button Navigation Bar Fix (Compose `MobileMainActivity` + View)**: `LiquidGlassNavBarHelper` applies bottom padding directly to `android.R.id.content` when 3-button/2-button navigation is active.
+- **Balanced Video Player Bottom Icons**: Adjusted bottom toolbar buttons to `42dp`/`46dp` (`7dp` padding).
 - **Reverted Gesture Sensitivity**: Restored `ov_speed_gestures.mpe` to its original volume/brightness swipe sensitivity.
 
 ---

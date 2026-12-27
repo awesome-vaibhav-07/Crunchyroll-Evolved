@@ -9,20 +9,17 @@ import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.TextUtils;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -36,8 +33,6 @@ import android.widget.ProgressBar;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -61,6 +56,7 @@ public class LiquidGlassWatchScreenHelper {
     private static final int TAG_NEXT_EP_LANG_LABEL = 0x7f0b7764;
     private static final int TAG_NEXT_EP_LANG_KEY = 0x7f0b7765;
     private static final int TAG_NEXT_EP_LANG_POS = 0x7f0b7766;
+    private static final int TAG_NEXT_EP_LAYOUT_WIRED = 0x7f0b7767;
     private static final String TAG_LANG_VIEW_MARKER = "LG_NEXT_EP_LANG_LABEL";
     private static final int BRAND_ORANGE = LiquidGlassNavBarHelper.BRAND_ORANGE;
 
@@ -802,10 +798,12 @@ public class LiquidGlassWatchScreenHelper {
 
     // =========================================================================
     // Next Episode Card Dub / Sub Availability Label ("◆ Dub | Sub")
-    // Reuses LiquidGlassShowPageHelper dynamic metadata resolver (no hardcoding)
+    // Drawn via card.getOverlay() at exact coordinates directly below the
+    // upcoming episode title — immune to R8-obfuscated ConstraintLayout rules.
+    // Reuses LiquidGlassShowPageHelper dynamic metadata resolver (no hardcoding).
     // =========================================================================
 
-    private static void updateNextEpisodeLangLabel(Context ctx, ViewGroup rv, View card) {
+    private static void updateNextEpisodeLangLabel(final Context ctx, final ViewGroup rv, final View card) {
         if (ctx == null || rv == null || card == null) return;
         try {
             int pos = LiquidGlassShowPageHelper.resolveAdapterPosition(rv, card);
@@ -834,12 +832,6 @@ public class LiquidGlassWatchScreenHelper {
             int flags = LiquidGlassShowPageHelper.resolveAvailabilityCached(model);
             String key = pos + "|" + (episodeId != null ? episodeId : "") + "|" + flags;
 
-            Object prevKey = card.getTag(TAG_NEXT_EP_LANG_KEY);
-            Object prevLabel = card.getTag(TAG_NEXT_EP_LANG_LABEL);
-            if (key.equals(prevKey) && (flags <= LiquidGlassShowPageHelper.AVAIL_NEITHER || prevLabel instanceof TextView)) {
-                return;
-            }
-
             if (flags <= LiquidGlassShowPageHelper.AVAIL_NEITHER) {
                 card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(pos));
                 card.setTag(TAG_NEXT_EP_LANG_KEY, key);
@@ -847,263 +839,280 @@ public class LiquidGlassWatchScreenHelper {
                 return;
             }
 
+            String displayText = formatAvailabilityBody(flags);
+            if (displayText == null) {
+                card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(pos));
+                card.setTag(TAG_NEXT_EP_LANG_KEY, key);
+                hideNextEpisodeLangLabel(card);
+                return;
+            }
+
             TextView titleTv = findNextEpisodeTitleView(ctx, card);
-            if (titleTv == null || !(titleTv.getParent() instanceof ViewGroup)) {
-                // Title not laid out/bound yet — leave pending so next pre-draw attaches cleanly
+            ImageView thumb = findLargestThumb(ctx, card);
+            if (titleTv == null || card.getWidth() <= 0 || card.getHeight() <= 0
+                    || titleTv.getWidth() <= 0 || titleTv.getHeight() <= 0) {
+                // Not laid out yet — leave pending so next pre-draw/layout places it accurately
                 card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(-1));
                 card.setTag(TAG_NEXT_EP_LANG_KEY, null);
+                wireCardLayoutListener(ctx, rv, card);
                 return;
             }
 
-            TextView label = ensureNextEpisodeLangLabel(ctx, card, titleTv);
-            if (label == null) {
-                card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(-1));
-                card.setTag(TAG_NEXT_EP_LANG_KEY, null);
-                return;
-            }
+            // Compute exact bounds directly below titleTv in card's own coordinate space
+            int[] cardLoc = new int[2];
+            int[] titleLoc = new int[2];
+            card.getLocationInWindow(cardLoc);
+            titleTv.getLocationInWindow(titleLoc);
 
-            CharSequence formatted = formatAvailabilityText(flags);
-            if (formatted == null) {
-                label.setVisibility(View.GONE);
+            int titleLeftInCard = (titleLoc[0] - cardLoc[0]) + titleTv.getTotalPaddingLeft();
+            int titleTopInCard = titleLoc[1] - cardLoc[1];
+            int titleTextBottomInCard;
+            if (titleTv.getLayout() != null && titleTv.getLineCount() > 0) {
+                int lastLine = titleTv.getLineCount() - 1;
+                titleTextBottomInCard = titleTopInCard
+                        + titleTv.getTotalPaddingTop()
+                        + titleTv.getLayout().getLineBottom(lastLine);
             } else {
-                label.setText(formatted);
-                label.setVisibility(View.VISIBLE);
+                titleTextBottomInCard = titleTopInCard + titleTv.getHeight() - titleTv.getTotalPaddingBottom();
             }
 
+            // Safety guard: never allow label to sit over the left thumbnail
+            if (thumb != null && thumb.getWidth() > 0) {
+                int[] thumbLoc = new int[2];
+                thumb.getLocationInWindow(thumbLoc);
+                int thumbRightInCard = (thumbLoc[0] - cardLoc[0]) + thumb.getWidth();
+                int minLeft = thumbRightInCard + LiquidGlassNavBarHelper.dp(ctx, 10f);
+                if (titleLeftInCard < minLeft) {
+                    // Title hasn't finished positioning right of thumbnail yet — defer to next layout pass
+                    card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(-1));
+                    card.setTag(TAG_NEXT_EP_LANG_KEY, null);
+                    hideNextEpisodeLangLabel(card);
+                    wireCardLayoutListener(ctx, rv, card);
+                    return;
+                }
+            }
+
+            // Remove any legacy child TextView left behind by older layouts
+            if (card instanceof ViewGroup) {
+                View legacy = card.findViewWithTag(TAG_LANG_VIEW_MARKER);
+                if (legacy != null && legacy.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) legacy.getParent()).removeView(legacy);
+                }
+            }
+
+            // Reuse existing overlay drawable if attached
+            Object prevObj = card.getTag(TAG_NEXT_EP_LANG_LABEL);
+            NextEpLangDrawable drawable = (prevObj instanceof NextEpLangDrawable)
+                    ? (NextEpLangDrawable) prevObj
+                    : null;
+            if (drawable == null) {
+                drawable = new NextEpLangDrawable(ctx, displayText, titleTv.getTypeface());
+                card.setTag(TAG_NEXT_EP_LANG_LABEL, drawable);
+                card.getOverlay().add(drawable);
+            } else {
+                drawable.update(displayText, titleTv.getTypeface());
+            }
+
+            // Position cleanly underneath the episode title, leaving open space before the Download button
+            int labelH = drawable.getIntrinsicHeight();
+            int gapBelowTitle = LiquidGlassNavBarHelper.dp(ctx, 10f);
+            int labelTop = titleTextBottomInCard + gapBelowTitle;
+            int maxTop = card.getHeight() - labelH - LiquidGlassNavBarHelper.dp(ctx, 10f);
+            if (labelTop > maxTop) {
+                labelTop = Math.max(titleTextBottomInCard + LiquidGlassNavBarHelper.dp(ctx, 3f), maxTop);
+            }
+
+            int rightLimit = findRightLimitBeforeDownload(ctx, card, cardLoc, titleLeftInCard, labelTop);
+            int availableW = Math.max(0, rightLimit - titleLeftInCard);
+            int labelW = Math.min(drawable.getIntrinsicWidth(), availableW);
+
+            String posSig = key + "@" + titleLeftInCard + "," + labelTop + "," + labelW + "," + labelH;
+            Object prevKey = card.getTag(TAG_NEXT_EP_LANG_KEY);
+            if (!posSig.equals(prevKey)) {
+                drawable.setBounds(titleLeftInCard, labelTop, titleLeftInCard + labelW, labelTop + labelH);
+                card.invalidate();
+                card.setTag(TAG_NEXT_EP_LANG_KEY, posSig);
+            }
             card.setTag(TAG_NEXT_EP_LANG_POS, Integer.valueOf(pos));
-            card.setTag(TAG_NEXT_EP_LANG_KEY, key);
+            wireCardLayoutListener(ctx, rv, card);
         } catch (Throwable ignored) {
             hideNextEpisodeLangLabel(card);
         }
+    }
+
+    private static void wireCardLayoutListener(final Context ctx, final ViewGroup rv, final View card) {
+        if (Integer.valueOf(1).equals(card.getTag(TAG_NEXT_EP_LAYOUT_WIRED))) return;
+        card.setTag(TAG_NEXT_EP_LAYOUT_WIRED, Integer.valueOf(1));
+        card.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (!LiquidGlassNavBarHelper.isLiquidGlassEnabledCached()) return;
+                if (hasLargeThumbnail(ctx, v)) {
+                    updateNextEpisodeLangLabel(ctx, rv, v);
+                } else {
+                    hideNextEpisodeLangLabel(v);
+                }
+            }
+        });
+    }
+
+    private static int findRightLimitBeforeDownload(Context ctx, View card, int[] cardLoc, int labelLeft, int labelTop) {
+        int fallback = card.getWidth() - LiquidGlassNavBarHelper.dp(ctx, 12f);
+        if (!(card instanceof ViewGroup)) return fallback;
+        int minDownloadLeft = fallback;
+        minDownloadLeft = scanDownloadRightLimit(ctx, (ViewGroup) card, cardLoc, labelLeft, labelTop, minDownloadLeft);
+        return minDownloadLeft;
+    }
+
+    private static int scanDownloadRightLimit(Context ctx, ViewGroup vg, int[] cardLoc, int labelLeft, int labelTop, int best) {
+        int maxIconSize = LiquidGlassNavBarHelper.dp(ctx, 56f);
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View c = vg.getChildAt(i);
+            if (c.getVisibility() != View.VISIBLE) continue;
+            if (c instanceof ImageView && c.getWidth() > 0 && c.getWidth() <= maxIconSize && c.getHeight() <= maxIconSize) {
+                int[] loc = new int[2];
+                c.getLocationInWindow(loc);
+                int left = loc[0] - cardLoc[0];
+                int bottom = (loc[1] - cardLoc[1]) + c.getHeight();
+                if (left > labelLeft + LiquidGlassNavBarHelper.dp(ctx, 20f)
+                        && bottom >= labelTop - LiquidGlassNavBarHelper.dp(ctx, 6f)) {
+                    int candidate = left - LiquidGlassNavBarHelper.dp(ctx, 8f);
+                    if (candidate < best) best = candidate;
+                }
+            } else if (c instanceof ViewGroup) {
+                best = scanDownloadRightLimit(ctx, (ViewGroup) c, cardLoc, labelLeft, labelTop, best);
+            }
+        }
+        return best;
     }
 
     private static void hideNextEpisodeLangLabel(View card) {
         if (card == null) return;
         card.setTag(TAG_NEXT_EP_LANG_KEY, null);
         Object existing = card.getTag(TAG_NEXT_EP_LANG_LABEL);
-        if (existing instanceof TextView) {
-            ((TextView) existing).setVisibility(View.GONE);
-        } else if (card instanceof ViewGroup) {
+        if (existing instanceof NextEpLangDrawable) {
+            try {
+                card.getOverlay().remove((NextEpLangDrawable) existing);
+            } catch (Throwable ignored) {}
+            card.setTag(TAG_NEXT_EP_LANG_LABEL, null);
+            card.invalidate();
+        }
+        if (card instanceof ViewGroup) {
             View tagged = card.findViewWithTag(TAG_LANG_VIEW_MARKER);
-            if (tagged != null) {
-                tagged.setVisibility(View.GONE);
+            if (tagged != null && tagged.getParent() instanceof ViewGroup) {
+                ((ViewGroup) tagged.getParent()).removeView(tagged);
             }
         }
     }
 
-    private static CharSequence formatAvailabilityText(int flags) {
+    private static String formatAvailabilityBody(int flags) {
         boolean dub = (flags & LiquidGlassShowPageHelper.AVAIL_DUB) != 0;
         boolean sub = (flags & LiquidGlassShowPageHelper.AVAIL_SUB) != 0;
-        String body;
         if (dub && sub) {
-            body = "Dub | Sub";
+            return "Dub | Sub";
         } else if (dub) {
-            body = "Dub";
+            return "Dub";
         } else if (sub) {
-            body = "Sub";
-        } else {
-            return null;
+            return "Sub";
         }
-        String full = "\u25C6 " + body; // ◆ Dub | Sub
-        SpannableString ss = new SpannableString(full);
-        ss.setSpan(new RelativeSizeSpan(0.70f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        ss.setSpan(new ForegroundColorSpan(0xD9FFFFFF), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        ss.setSpan(new ForegroundColorSpan(0xEBFFFFFF), 1, full.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return ss;
+        return null;
     }
 
-    private static TextView ensureNextEpisodeLangLabel(Context ctx, View card, TextView titleTv) {
-        ViewGroup parent = (ViewGroup) titleTv.getParent();
-        TextView label = null;
-        Object existing = card.getTag(TAG_NEXT_EP_LANG_LABEL);
-        if (existing instanceof TextView) {
-            label = (TextView) existing;
-            if (label.getParent() != parent) {
-                if (label.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) label.getParent()).removeView(label);
-                }
-                label = null;
+    /**
+     * Crisp vector diamond + language availability label drawn directly onto
+     * the Next Episode card's ViewOverlay beneath the episode title.
+     */
+    private static final class NextEpLangDrawable extends Drawable {
+        private final float d;
+        private final Paint diamondPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        private final Path diamondPath = new Path();
+        private final float diamondHalf;
+        private final float gap;
+        private String text = "";
+
+        NextEpLangDrawable(Context ctx, String text, Typeface baseTypeface) {
+            this.d = ctx.getResources().getDisplayMetrics().density;
+            this.diamondHalf = 2.6f * d;
+            this.gap = 5.5f * d;
+
+            diamondPaint.setStyle(Paint.Style.FILL);
+            diamondPaint.setColor(0xE0FFFFFF);
+
+            textPaint.setColor(0xEBFFFFFF);
+            float px = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP, 12.5f, ctx.getResources().getDisplayMetrics());
+            textPaint.setTextSize(px);
+            textPaint.setLetterSpacing(0.01f);
+            update(text, baseTypeface);
+        }
+
+        void update(String newText, Typeface baseTypeface) {
+            this.text = newText != null ? newText : "";
+            if (baseTypeface != null) {
+                textPaint.setTypeface(Typeface.create(baseTypeface, Typeface.NORMAL));
             }
-        }
-        if (label == null) {
-            View byTag = parent.findViewWithTag(TAG_LANG_VIEW_MARKER);
-            if (byTag instanceof TextView) {
-                label = (TextView) byTag;
-            }
-        }
-        if (label == null) {
-            label = new TextView(ctx);
-            label.setId(View.generateViewId());
-            label.setTag(TAG_LANG_VIEW_MARKER);
-            label.setSingleLine(true);
-            label.setMaxLines(1);
-            label.setEllipsize(TextUtils.TruncateAt.END);
-            label.setIncludeFontPadding(false);
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            label.setTextColor(0xEBFFFFFF);
-            label.setBackgroundColor(Color.TRANSPARENT);
-            if (titleTv.getTypeface() != null) {
-                label.setTypeface(titleTv.getTypeface(), android.graphics.Typeface.NORMAL);
-            }
-            if (Build.VERSION.SDK_INT >= 21) {
-                label.setLetterSpacing(0.01f);
-            }
-
-            if (!attachLabelBelowTitle(ctx, parent, titleTv, label)) {
-                return null;
-            }
-        }
-        card.setTag(TAG_NEXT_EP_LANG_LABEL, label);
-        return label;
-    }
-
-    private static boolean attachLabelBelowTitle(Context ctx, ViewGroup parent, TextView titleTv, TextView label) {
-        int topGap = LiquidGlassNavBarHelper.dp(ctx, 5f);
-        String parentCls = parent.getClass().getName();
-
-        // 1. LinearLayout: insert directly right after titleTv
-        if (parent instanceof LinearLayout) {
-            LinearLayout ll = (LinearLayout) parent;
-            if (ll.getOrientation() == LinearLayout.VERTICAL) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-                lp.topMargin = topGap;
-                ViewGroup.LayoutParams titleLp = titleTv.getLayoutParams();
-                if (titleLp instanceof ViewGroup.MarginLayoutParams) {
-                    ViewGroup.MarginLayoutParams tmlp = (ViewGroup.MarginLayoutParams) titleLp;
-                    lp.leftMargin = tmlp.leftMargin;
-                    lp.rightMargin = tmlp.rightMargin;
-                    if (Build.VERSION.SDK_INT >= 17) {
-                        lp.setMarginStart(tmlp.getMarginStart());
-                        lp.setMarginEnd(tmlp.getMarginEnd());
-                    }
-                }
-                int idx = parent.indexOfChild(titleTv);
-                parent.addView(label, idx >= 0 ? idx + 1 : -1, lp);
-                return true;
-            }
+            invalidateSelf();
         }
 
-        // Ensure titleTv has an ID for RelativeLayout / ConstraintLayout anchoring
-        if (titleTv.getId() == View.NO_ID) {
-            titleTv.setId(View.generateViewId());
+        @Override
+        public int getIntrinsicWidth() {
+            float tw = textPaint.measureText(text);
+            return Math.max(0, Math.round(diamondHalf * 2f + gap + tw + 1f));
         }
 
-        // 2. RelativeLayout: place directly below titleTv sharing exact start/end bounds
-        if (parent instanceof RelativeLayout) {
-            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-            );
-            lp.addRule(RelativeLayout.BELOW, titleTv.getId());
-            if (Build.VERSION.SDK_INT >= 17) {
-                lp.addRule(RelativeLayout.ALIGN_START, titleTv.getId());
-                lp.addRule(RelativeLayout.ALIGN_END, titleTv.getId());
-            } else {
-                lp.addRule(RelativeLayout.ALIGN_LEFT, titleTv.getId());
-                lp.addRule(RelativeLayout.ALIGN_RIGHT, titleTv.getId());
-            }
-            lp.topMargin = topGap;
-            parent.addView(label, lp);
-            return true;
+        @Override
+        public int getIntrinsicHeight() {
+            Paint.FontMetrics fm = textPaint.getFontMetrics();
+            return Math.max(1, Math.round(fm.descent - fm.ascent + 2f * d));
         }
 
-        // 3. ConstraintLayout (via reflection since compile_only_stubs.jar does not include ConstraintLayout)
-        if (parentCls.contains("ConstraintLayout")) {
-            try {
-                ViewGroup.LayoutParams titleLp = titleTv.getLayoutParams();
-                Class<?> lpCls = titleLp.getClass();
-                Constructor<?> ctor = lpCls.getConstructor(int.class, int.class);
-                Object newLp = ctor.newInstance(
-                        Integer.valueOf(0), // MATCH_CONSTRAINT so text shares title's exact end bound (never overlaps download btn)
-                        Integer.valueOf(ViewGroup.LayoutParams.WRAP_CONTENT)
-                );
+        @Override
+        public void draw(Canvas canvas) {
+            if (text.isEmpty()) return;
+            Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return;
 
-                int sToS = copyConstraintInt(lpCls, titleLp, newLp, "startToStart");
-                int sToE = copyConstraintInt(lpCls, titleLp, newLp, "startToEnd");
-                int eToS = copyConstraintInt(lpCls, titleLp, newLp, "endToStart");
-                int eToE = copyConstraintInt(lpCls, titleLp, newLp, "endToEnd");
-                int lToL = copyConstraintInt(lpCls, titleLp, newLp, "leftToLeft");
-                int lToR = copyConstraintInt(lpCls, titleLp, newLp, "leftToRight");
-                int rToL = copyConstraintInt(lpCls, titleLp, newLp, "rightToLeft");
-                int rToR = copyConstraintInt(lpCls, titleLp, newLp, "rightToRight");
+            canvas.save();
+            canvas.clipRect(b);
 
-                boolean hasStart = (sToS != -1 || sToE != -1 || lToL != -1 || lToR != -1);
-                boolean hasEnd = (eToS != -1 || eToE != -1 || rToL != -1 || rToR != -1);
-                if (!hasStart) {
-                    setConstraintInt(lpCls, newLp, "startToStart", titleTv.getId());
-                }
-                if (!hasEnd && newLp instanceof ViewGroup.LayoutParams) {
-                    // Use WRAP_CONTENT when no explicit end constraint exists so short titles never clip "◆ Dub | Sub"
-                    ((ViewGroup.LayoutParams) newLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
-                } else if (hasStart && hasEnd && newLp instanceof ViewGroup.LayoutParams) {
-                    // Keep exact title bounds with constrainedWidth so label never overlaps the Download button
-                    ((ViewGroup.LayoutParams) newLp).width = ViewGroup.LayoutParams.WRAP_CONTENT;
-                }
+            Paint.FontMetrics fm = textPaint.getFontMetrics();
+            float cy = b.top + (b.height() * 0.5f);
+            float baseline = cy - (fm.ascent + fm.descent) * 0.5f;
 
-                setConstraintInt(lpCls, newLp, "topToBottom", titleTv.getId());
-                setConstraintInt(lpCls, newLp, "topToTop", -1);
-                setConstraintInt(lpCls, newLp, "bottomToTop", -1);
-                setConstraintInt(lpCls, newLp, "bottomToBottom", -1);
-                setConstraintFloat(lpCls, newLp, "horizontalBias", 0f);
-                setConstraintBool(lpCls, newLp, "constrainedWidth", true);
+            // Crisp monochrome rotated diamond centered with text cap-height
+            float dx = b.left + diamondHalf;
+            float dy = cy + 0.1f * d;
+            diamondPath.reset();
+            diamondPath.moveTo(dx, dy - diamondHalf);
+            diamondPath.lineTo(dx + diamondHalf, dy);
+            diamondPath.lineTo(dx, dy + diamondHalf);
+            diamondPath.lineTo(dx - diamondHalf, dy);
+            diamondPath.close();
+            canvas.drawPath(diamondPath, diamondPaint);
 
-                if (newLp instanceof ViewGroup.MarginLayoutParams && titleLp instanceof ViewGroup.MarginLayoutParams) {
-                    ViewGroup.MarginLayoutParams nlp = (ViewGroup.MarginLayoutParams) newLp;
-                    ViewGroup.MarginLayoutParams tlp = (ViewGroup.MarginLayoutParams) titleLp;
-                    nlp.leftMargin = tlp.leftMargin;
-                    nlp.rightMargin = tlp.rightMargin;
-                    if (Build.VERSION.SDK_INT >= 17) {
-                        nlp.setMarginStart(tlp.getMarginStart());
-                        nlp.setMarginEnd(tlp.getMarginEnd());
-                    }
-                    nlp.topMargin = topGap;
-                    nlp.bottomMargin = 0;
-                    parent.addView(label, nlp);
-                    return true;
-                }
-            } catch (Throwable ignored) {}
+            float tx = b.left + diamondHalf * 2f + gap;
+            canvas.drawText(text, tx, baseline, textPaint);
+
+            canvas.restore();
         }
 
-        // 4. Generic ViewGroup fallback (if title sits inside an unexpected container)
-        ViewGroup.MarginLayoutParams flp = new ViewGroup.MarginLayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        flp.topMargin = topGap;
-        parent.addView(label, flp);
-        return true;
-    }
-
-    private static int copyConstraintInt(Class<?> lpCls, Object src, Object dst, String fieldName) {
-        try {
-            Field f = lpCls.getField(fieldName);
-            int val = f.getInt(src);
-            f.setInt(dst, val);
-            return val;
-        } catch (Throwable ignored) {
-            return -1;
+        @Override
+        public void setAlpha(int alpha) {
+            diamondPaint.setAlpha(alpha);
+            textPaint.setAlpha(alpha);
         }
-    }
 
-    private static void setConstraintInt(Class<?> lpCls, Object dst, String fieldName, int value) {
-        try {
-            lpCls.getField(fieldName).setInt(dst, value);
-        } catch (Throwable ignored) {}
-    }
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            diamondPaint.setColorFilter(colorFilter);
+            textPaint.setColorFilter(colorFilter);
+        }
 
-    private static void setConstraintFloat(Class<?> lpCls, Object dst, String fieldName, float value) {
-        try {
-            lpCls.getField(fieldName).setFloat(dst, value);
-        } catch (Throwable ignored) {}
-    }
-
-    private static void setConstraintBool(Class<?> lpCls, Object dst, String fieldName, boolean value) {
-        try {
-            lpCls.getField(fieldName).setBoolean(dst, value);
-        } catch (Throwable ignored) {}
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 
     private static TextView findNextEpisodeTitleView(Context ctx, View card) {

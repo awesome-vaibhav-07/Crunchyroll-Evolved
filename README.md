@@ -179,14 +179,12 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
-## Recent Fixes & Improvements (v1.6.0)
+## Recent Fixes & Improvements (v1.6.1)
 
-- **Next Episode Card Dub/Sub Availability Label**: Added a dynamic availability label directly below the upcoming episode title inside the `WatchScreenActivity` Next Episode card, reusing the existing per-episode metadata resolver from `LiquidGlassShowPageHelper`:
-  - **Dub + Sub**: `◆ Dub | Sub`
-  - **Dub only**: `◆ Dub`
-  - **Sub only**: `◆ Sub`
-  - **Neither / Undetermined**: Hidden (`View.GONE`)
-  - Automatically updates when the upcoming episode changes, matches the existing font/theme, preserves thumbnail, duration, Download button, and episode-list badges, and mirrors the title's layout bounds so it never overlaps the Download button.
+- **Relocated Next Episode Dub/Sub Label**: Replaced the `ConstraintLayout` child injection (which fell back to `(0, 0)` over the thumbnail when R8 obfuscated layout params) with `NextEpLangDrawable` rendered directly onto the Next Episode card's `ViewOverlay` at exact measured coordinates right beneath the episode title, aligned with the title's left edge and bounded before the Download button.
+
+### Previous (v1.6.0)
+- **Next Episode Card Dub/Sub Availability Label**: Added a dynamic availability label (`◆ Dub | Sub`, `◆ Dub`, `◆ Sub`, or hidden) reusing the per-episode metadata resolver from `LiquidGlassShowPageHelper`.
 
 ### Previous (v1.5.0)
 - **Episode Dub/Sub Availability Indicators**: Added compact dark translucent liquid-glass badges (`~80–82%` opacity, subtle white rim, crisp white vector icons) overlaid via `ViewOverlay` at the bottom-left corner of each episode thumbnail (`6dp` left/bottom margin) inside the Show Page Episodes list.

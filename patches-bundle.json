@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-27T06:45:09",
-  "description": "## [1.6.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.6.0...v1.6.1) (2026-12-27)\n\n### 🐛 Bug Fixes\n\n* position Next Episode Dub/Sub label directly below episode title via ViewOverlay ([58658f2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/58658f285b6de3a245efe93109f2361cc15da8f8))",
-  "download_url": "https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.6.1/patches-1.6.1.mpp",
+  "created_at": "2026-12-27T06:50:51",
+  "description": "## [1.6.2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.6.1...v1.6.2) (2026-12-27)\n\n### 🐛 Bug Fixes\n\n* fix Next Episode Dub/Sub label visibility by relaxing clearance guards ([10ca914](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/10ca914d62afaa3e7ae23fd1115d763c97a9c2f4))",
+  "download_url": "https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/releases/download/v1.6.2/patches-1.6.2.mpp",
   "signature_download_url": "",
-  "version": "1.6.1"
+  "version": "1.6.2"
 }

@@ -465,24 +465,34 @@ public class LiquidGlassHelper {
 
             // 1. Restyle Top Toolbar
             if (toolbar != null) {
-                addPipButtonNextToFullscreen(toolbar);
-                if (toolbar instanceof ViewGroup) {
+                if (LiquidGlassFeatures.isPlayerPip()) {
+                    addPipButtonNextToFullscreen(toolbar);
+                }
+                if (toolbar instanceof ViewGroup && LiquidGlassFeatures.isPlayerControlsGlass()) {
                     adjustToolbarLayout((ViewGroup) toolbar);
                 }
             }
 
             // 2. Hide Center Controls permanently (User requested anime unobstructed)
-            if (centerContainer != null) centerContainer.setVisibility(View.GONE);
-            if (playBtn != null) playBtn.setVisibility(View.GONE);
-            if (rewBtn != null) rewBtn.setVisibility(View.GONE);
-            if (ffwdBtn != null) ffwdBtn.setVisibility(View.GONE);
-            restyleCenterControls(centerContainer, playBtn, rewBtn, ffwdBtn);
+            if (LiquidGlassFeatures.isPlayerControlsGlass()) {
+                if (centerContainer != null) centerContainer.setVisibility(View.GONE);
+                if (playBtn != null) playBtn.setVisibility(View.GONE);
+                if (rewBtn != null) rewBtn.setVisibility(View.GONE);
+                if (ffwdBtn != null) ffwdBtn.setVisibility(View.GONE);
+                restyleCenterControls(centerContainer, playBtn, rewBtn, ffwdBtn);
+            }
 
             // 3. Restyle Playback Timeline (Crunchyroll orange progress bar & thumb)
-            restyleTimeline(timeline);
+            if (LiquidGlassFeatures.isPlayerControlsGlass()
+                    || LiquidGlassFeatures.isPlayerSeekbarEdgeFix()
+                    || LiquidGlassFeatures.isPlayerRemainingTimeToggle()) {
+                restyleTimeline(timeline);
+            }
 
             // 4. Setup Bottom Toolbar (Lock, Prev, Play/Pause, Next, Settings, More)
-            setupBottomToolbar(toolbar != null ? toolbar : timeline);
+            if (LiquidGlassFeatures.isPlayerControlsGlass()) {
+                setupBottomToolbar(toolbar != null ? toolbar : timeline);
+            }
 
             View anchor = toolbar != null ? toolbar : timeline;
             scheduleSubtitleStateRestore(anchor);
@@ -493,6 +503,7 @@ public class LiquidGlassHelper {
     }
 
     private static void scheduleSubtitleStateRestore(final View anchor) {
+        if (!LiquidGlassFeatures.isPlayerSubtitleDragResize()) return;
         if (anchor == null) return;
         int[] delays = { 0, 300, 800, 1500, 3000 };
         for (int delay : delays) {
@@ -506,6 +517,7 @@ public class LiquidGlassHelper {
     }
 
     public static void scheduleAspectRatioRestore(final View anchor) {
+        if (!LiquidGlassFeatures.isPlayerAspectRatio()) return;
         if (anchor == null) return;
         int[] delays = { 0, 300, 800, 1500, 3000 };
         for (int delay : delays) {
@@ -666,9 +678,11 @@ public class LiquidGlassHelper {
                             thumb.setSize((int) (14 * density), (int) (14 * density));
                             sb.setThumb(thumb);
                             // Ensure the circular thumb never clips at 0:00 or durationMs edges
-                            int thumbInset = (int) Math.ceil(10f * density);
-                            sb.setPadding(thumbInset, sb.getPaddingTop(), thumbInset, sb.getPaddingBottom());
-                            sb.setThumbOffset(0);
+                            if (LiquidGlassFeatures.isPlayerSeekbarEdgeFix()) {
+                                int thumbInset = (int) Math.ceil(10f * density);
+                                sb.setPadding(thumbInset, sb.getPaddingTop(), thumbInset, sb.getPaddingBottom());
+                                sb.setThumbOffset(0);
+                            }
                         }
                     }
 
@@ -746,7 +760,8 @@ public class LiquidGlassHelper {
                         }
 
                         // C2. Tap elapsed / "/" / duration to toggle total vs remaining time (e.g. 17:15 / -6:25)
-                        if (elapsed instanceof TextView && duration instanceof TextView) {
+                        if (LiquidGlassFeatures.isPlayerRemainingTimeToggle()
+                                && elapsed instanceof TextView && duration instanceof TextView) {
                             wireRemainingTimeToggle(ctx, (TextView) elapsed, div, (TextView) duration, density);
                         }
 
@@ -1087,6 +1102,9 @@ public class LiquidGlassHelper {
                 lockScreen(controlsContainer);
             }
         });
+        if (!LiquidGlassFeatures.isPlayerScreenLock()) {
+            lockBtn.setVisibility(View.GONE);
+        }
 
         // 2. Previous Episode
         ImageView prevBtn = new ImageView(ctx);
@@ -1166,6 +1184,9 @@ public class LiquidGlassHelper {
                 showPlaybackSpeedBarOverlay(root, null);
             }
         });
+        if (!LiquidGlassFeatures.isPlayerSpeedControl()) {
+            speedBtn.setVisibility(View.GONE);
+        }
 
         // 6. Aspect Ratio / Screen Fit
         final ImageView aspectBtn = new ImageView(ctx);
@@ -1195,6 +1216,9 @@ public class LiquidGlassHelper {
                 return true;
             }
         });
+        if (!LiquidGlassFeatures.isPlayerAspectRatio()) {
+            aspectBtn.setVisibility(View.GONE);
+        }
 
         // 7. Settings
         ImageView settingsBtn = new ImageView(ctx);
@@ -1242,6 +1266,9 @@ public class LiquidGlassHelper {
                 showMoreOptionsMenu(findMainPlayerContainer(anchor), v);
             }
         });
+        if (!LiquidGlassFeatures.isPlayerMoreOptionsMenu()) {
+            moreBtn.setVisibility(View.GONE);
+        }
 
         if (isPortrait) {
             // PORTRAIT: 8 equal-width columns. Guaranteed zero collision or overlap!
@@ -1982,18 +2009,20 @@ public class LiquidGlassHelper {
     }
 
     public static void skipToPrevEpisodeNative(View v) {
-        Activity act = resolveActivityForAction(v);
-        Object deps = getWatchScreenDeps(act);
-        if (deps != null) {
-            try {
-                Object vm = getWatchScreenViewModel(deps);
-                Object prevAsset = findAdjacentEpisodeAsset(deps, vm, -1);
-                if (prevAsset != null && playWatchScreenAsset(deps, prevAsset)) {
-                    android.util.Log.d("LiquidGlass", "skipToPrevEpisodeNative: switched via M0/W0(prevAsset)");
-                    return;
+        if (LiquidGlassFeatures.isPlayerPrevEpisodeFix()) {
+            Activity act = resolveActivityForAction(v);
+            Object deps = getWatchScreenDeps(act);
+            if (deps != null) {
+                try {
+                    Object vm = getWatchScreenViewModel(deps);
+                    Object prevAsset = findAdjacentEpisodeAsset(deps, vm, -1);
+                    if (prevAsset != null && playWatchScreenAsset(deps, prevAsset)) {
+                        android.util.Log.d("LiquidGlass", "skipToPrevEpisodeNative: switched via M0/W0(prevAsset)");
+                        return;
+                    }
+                } catch (Throwable t) {
+                    android.util.Log.w("LiquidGlass", "WatchScreen prev failed", t);
                 }
-            } catch (Throwable t) {
-                android.util.Log.w("LiquidGlass", "WatchScreen prev failed", t);
             }
         }
 
@@ -2068,6 +2097,7 @@ public class LiquidGlassHelper {
     // 4. Screen Lock Mechanism
     // ==========================================
     private static void lockScreen(View anchor) {
+        if (!LiquidGlassFeatures.isPlayerScreenLock()) return;
         isScreenLocked = true;
         controlsVisibleState = false;
         if (controlsLayoutRef != null && controlsLayoutRef.get() != null) {
@@ -2112,6 +2142,7 @@ public class LiquidGlassHelper {
     }
 
     public static void showUnlockButton(final View anchor) {
+        if (!LiquidGlassFeatures.isPlayerScreenLock()) return;
         if (anchor == null) return;
         handler.post(new Runnable() {
             @Override
@@ -2241,6 +2272,10 @@ public class LiquidGlassHelper {
     }
 
     public static void showNetflixSettingsPanel(final ViewGroup root) {
+        if (!LiquidGlassFeatures.isPlayerNetflixSettings()) {
+            if (root != null) openNativeSettings(root);
+            return;
+        }
         if (root == null) return;
         handler.post(new Runnable() {
             @Override
@@ -2763,6 +2798,7 @@ public class LiquidGlassHelper {
     }
 
     public static boolean maybeShowCustomSpeedMenuFromSettings(final Object presenterOrView, final Object screenEnum) {
+        if (!LiquidGlassFeatures.isPlayerSpeedControl()) return false;
         if (screenEnum == null || !"PLAYBACK_SPEED".equals(screenEnum.toString())) {
             return false;
         }
@@ -2852,6 +2888,7 @@ public class LiquidGlassHelper {
     }
 
     public static void scheduleSpeedStateRestore(final View anchor) {
+        if (!LiquidGlassFeatures.isPlayerSpeedControl()) return;
         if (anchor == null) return;
         int[] delays = { 0, 300, 800, 1500 };
         for (int delay : delays) {
@@ -3035,6 +3072,7 @@ public class LiquidGlassHelper {
     }
 
     public static void showPlaybackSpeedBarOverlay(final ViewGroup rawRoot, final TextView summaryToUpdate) {
+        if (!LiquidGlassFeatures.isPlayerSpeedControl()) return;
         handler.post(new Runnable() {
             @Override
             public void run() {
@@ -3672,6 +3710,7 @@ public class LiquidGlassHelper {
     // 7. More Options Right-Slide Panel [ ••• ]
     // ==========================================
     private static void showMoreOptionsMenu(final ViewGroup rawRoot, final View anchorBtn) {
+        if (!LiquidGlassFeatures.isPlayerMoreOptionsMenu()) return;
         if (anchorBtn == null) return;
         handler.post(new Runnable() {
             @Override
@@ -4494,6 +4533,7 @@ public class LiquidGlassHelper {
     // 10. Top Toolbar Setup & Custom Buttons
     // ==========================================
     public static void addPipButtonNextToFullscreen(final View toolbar) {
+        if (!LiquidGlassFeatures.isPlayerPip()) return;
         if (toolbar == null) return;
         toolbarRef = new WeakReference<View>(toolbar);
         toolbar.post(new Runnable() {
@@ -5764,6 +5804,7 @@ public class LiquidGlassHelper {
     private static Runnable pipSyncRunnable = null;
 
     public static synchronized void registerPiPReceiver(final Activity act) {
+        if (!LiquidGlassFeatures.isPlayerPip()) return;
         if (act == null) return;
         activeActivityRef = new WeakReference<Activity>(act);
         if (pipActionReceiver == null) {
@@ -6016,6 +6057,7 @@ public class LiquidGlassHelper {
     }
 
     public static void enterPiPMode(Activity act) {
+        if (!LiquidGlassFeatures.isPlayerPip()) return;
         if (act == null) return;
         try {
             registerPiPReceiver(act);
@@ -6391,6 +6433,7 @@ public class LiquidGlassHelper {
     }
 
     public static void showAspectRatioDialog(final View anchor) {
+        if (!LiquidGlassFeatures.isPlayerAspectRatio()) return;
         if (anchor == null) return;
         handler.post(new Runnable() {
             @Override
@@ -6602,6 +6645,7 @@ public class LiquidGlassHelper {
     }
 
     public static boolean handleCropGestureMove(ViewGroup gesturesLayout, MotionEvent event) {
+        if (!LiquidGlassFeatures.isPlayerAspectRatio()) return false;
         if (currentAspectMode != MODE_CROP) return false;
         if (gesturesLayout == null || event == null) return false;
 
@@ -6671,12 +6715,14 @@ public class LiquidGlassHelper {
 
         // Middle region (between 33% and 67%): toggle play/pause with animation
         if (ratio >= 0.33f && ratio <= 0.67f) {
+            if (!LiquidGlassFeatures.isPlayerCenterDoubleTap()) return false;
             container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             togglePlayPauseWithDoubleTap(container);
             return true;
         }
 
         // Left / Right regions: glowing minimal floating skip overlay with unlimited multi-tap accumulation
+        if (!LiquidGlassFeatures.isPlayerDoubleTapSkip()) return false;
         boolean isForward = ratio > 0.67f;
         handleSkipDoubleTap(container, isForward);
         return true;
@@ -6993,6 +7039,7 @@ public class LiquidGlassHelper {
     }
 
     public static void startSubtitleAdjustment(ViewGroup gesturesLayout, MotionEvent event) {
+        if (!LiquidGlassFeatures.isPlayerSubtitleDragResize()) return;
         if (gesturesLayout == null || event == null) return;
         try {
             isSubtitleAdjustActive = true;
@@ -7470,9 +7517,11 @@ public class LiquidGlassHelper {
             return false;
         }
         if (isSubtitleAdjustActive) {
+            if (!LiquidGlassFeatures.isPlayerSubtitleDragResize()) return false;
             return updateSubtitleAdjustment(gesturesLayout, event);
         }
         if (isSpeedActive) {
+            if (!LiquidGlassFeatures.isPlayerHoldSwipeSpeed()) return false;
             updateSpeedBoost(gesturesLayout, event);
             return true;
         }
@@ -7512,6 +7561,7 @@ public class LiquidGlassHelper {
     }
 
     public static void startSpeedBoost(final ViewGroup container, final MotionEvent event) {
+        if (!LiquidGlassFeatures.isPlayerHoldSwipeSpeed()) return;
         if (container == null) return;
         handler.post(new Runnable() {
             @Override
@@ -7690,6 +7740,7 @@ public class LiquidGlassHelper {
     // 18. Volume & Brightness Animated HUD
     // ==========================================
     public static void showGestureHUD(ViewGroup parent, boolean isBrightness, int percent) {
+        if (!LiquidGlassFeatures.isPlayerBrightnessVolumeHud()) return;
         if (parent == null) return;
         Context ctx = parent.getContext();
         float density = ctx.getResources().getDisplayMetrics().density;
@@ -8250,6 +8301,7 @@ public class LiquidGlassHelper {
     }
 
     public static void updateDynamicSubtitlePosition(final View anchor, final boolean controlsVisible, final boolean animate) {
+        if (!LiquidGlassFeatures.isPlayerSubtitleAutoLift()) return;
         if (isSubtitleAdjustActive) return;
         if (subtitleHudView != null && subtitleHudView.getVisibility() == View.VISIBLE) return;
         try {

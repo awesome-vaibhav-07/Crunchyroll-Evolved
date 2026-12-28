@@ -1,3 +1,14 @@
+## [1.8.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.7.0...v1.8.0) (2026-12-28)
+
+### ✨ New Features
+
+* split bundle into 38 individual single-feature patches ([182bcb8](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/182bcb881ddfc4b5eca88765a6849d7098c14371))
+
+### 🐛 Bug Fixes
+
+* fix forward/backward skip position resolution and refine compact skip animation ([9f3bbfa](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/9f3bbfa1e6a1c4caaaa136c17313fd7b72fac52e))
+* fix skip jumping to end of video by removing obfuscated position/duration guesses ([e99f7ec](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/e99f7ec5b00528e74c5213968771eef750a16442))
+
 ## [1.7.2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.7.1...v1.7.2) (2026-12-28)
 
 ### 🐛 Bug Fixes

@@ -179,9 +179,14 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
-## Recent Fixes & Improvements (v1.6.2)
+## Recent Fixes & Improvements (v1.7.0)
 
-- **Fix Next Episode Dub/Sub Label Visibility**: Relaxed the overly strict thumbnail-to-title clearance check (`10dp` gap hid the label on standard `8dp`-spaced layouts) and right-boundary icon scan (`64dp` minimum offset) in `LiquidGlassWatchScreenHelper` so `◆ Dub | Sub` / `◆ Dub` / `◆ Sub` reliably renders directly beneath the upcoming episode title.
+- **Floating Glowing Double-Tap Skip Overlay (Unlimited Multi-Tap)**: Replaced the opaque gray half-screen semicircle in `LiquidGlassHelper` with a custom 60fps `FloatingSkipOverlayView`:
+  - Transparent background with soft local radial warm-orange glow (`8–12%` opacity), three rounded gradient chevrons (`#FFE2B0 → #FF9A3C → #FF6B00`) with `55ms` staggered wave, tabular numeral counter (`+10s`, `+20s`, `+120s`, `-10s`, no 30s cap), pooled concentric elliptical perspective ripple rings (`max 5`, `scaleY = 0.30`), and `12` pre-allocated drifting amber glow particles (`ENABLE_SKIP_PARTICLES`).
+  - Zero per-frame allocations, `600ms` debounce with single final `seekTo`, `200ms` ease-in fade-out, instant direction-switch commit, accurate clamping near `0:00` / end-of-video, same-frame scrubber & timestamp sync, buffering spinner suppression (`450ms` post-commit), immediate dismissal on controls toggle, and `10dp` SeekBar thumb inset to prevent edge clipping.
+
+### Previous (v1.6.2)
+- **Fix Next Episode Dub/Sub Label Visibility**: Relaxed the thumbnail-to-title clearance check and right-boundary icon scan in `LiquidGlassWatchScreenHelper`.
 
 ### Previous (v1.6.1)
 - **Relocated Next Episode Dub/Sub Label**: Switched to `NextEpLangDrawable` rendered directly onto the Next Episode card's `ViewOverlay` at exact measured coordinates right beneath the episode title.

@@ -1,3 +1,10 @@
+## [1.7.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.6.2...v1.7.0) (2026-12-28)
+
+### ✨ New Features
+
+* floating glowing double-tap skip overlay with unlimited multi-tap and playback fixes ([ebeb64d](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/ebeb64d499bce1456ae0d5c6585db4ee418ef9df))
+* remove invalid SeekBar.setClipToPadding call ([98fa463](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/98fa463d126493cdcf6056c47c23bad3cf24d6d7))
+
 ## [1.6.2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.6.1...v1.6.2) (2026-12-27)
 
 ### 🐛 Bug Fixes

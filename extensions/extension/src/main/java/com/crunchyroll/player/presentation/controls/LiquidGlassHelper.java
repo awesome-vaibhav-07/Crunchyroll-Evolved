@@ -1625,11 +1625,9 @@ public class LiquidGlassHelper {
 
     private static long getExoPlayerPositionMs(Object player) {
         if (player == null) return -1L;
-        // Always try un-obfuscated Media3 interface method names FIRST
-        String[] posMethods = new String[] {
-                "getCurrentPosition", "getContentPosition", "e2", "j",
-                "k2", "i2", "h2", "g2", "f2", "d2"
-        };
+        // ONLY use exact un-obfuscated Media3 Player method names.
+        // Never guess R8-obfuscated long methods (e.g. e2/j returned durationMs on 3.132.1!).
+        String[] posMethods = new String[] { "getCurrentPosition", "getContentPosition" };
         for (String name : posMethods) {
             try {
                 Method m = player.getClass().getMethod(name);
@@ -1650,43 +1648,47 @@ public class LiquidGlassHelper {
     private static long getTimelinePositionMs(long durationMs) {
         View tl = (timelineRef != null) ? timelineRef.get() : null;
         if (tl == null) return -1L;
-        // 1. Try SeekBar progress ratio (sub-second accurate when duration is known)
+        long elapsedMs = -1L;
+        View elapsedView = findElapsedTextView(tl);
+        if (elapsedView instanceof TextView) {
+            long sec = parseTimeToSeconds(((TextView) elapsedView).getText());
+            if (sec >= 0L) {
+                elapsedMs = sec * 1000L;
+            }
+        }
+        long sbMs = -1L;
         if (durationMs > 0L) {
             View sbView = findSeekBarView(tl);
             if (sbView instanceof ProgressBar) {
                 ProgressBar pb = (ProgressBar) sbView;
                 int max = pb.getMax();
                 int prog = pb.getProgress();
-                if (max > 0 && prog > 0) {
-                    return Math.round((prog / (double) max) * durationMs);
+                if (max > 0 && prog >= 0 && prog <= max) {
+                    sbMs = Math.round((prog / (double) max) * durationMs);
                 }
             }
         }
-        // 2. Fallback to elapsed timestamp TextView (e.g. "1:37" -> 97000ms)
-        View elapsedView = findElapsedTextView(tl);
-        if (elapsedView instanceof TextView) {
-            long sec = parseTimeToSeconds(((TextView) elapsedView).getText());
-            if (sec >= 0L) {
-                return sec * 1000L;
-            }
+        // Prefer sub-second SeekBar ratio when it agrees with elapsed timestamp; otherwise trust elapsedTv
+        if (sbMs >= 0L && elapsedMs >= 0L) {
+            return (Math.abs(sbMs - elapsedMs) <= 3000L) ? sbMs : elapsedMs;
         }
-        return -1L;
+        if (elapsedMs >= 0L) return elapsedMs;
+        return sbMs;
     }
 
     private static long resolveCurrentPositionMs(Object player, long durationMs) {
         long playerPos = getExoPlayerPositionMs(player);
         long tlPos = getTimelinePositionMs(durationMs);
-        // Guard against obfuscated ExoPlayer method returning 0L mid-video while timeline shows e.g. 1:37
-        if (playerPos <= 0L && tlPos > 0L) {
+        // Cross-check player position against visible timeline timestamp to guarantee accuracy
+        if (playerPos >= 0L && (tlPos < 0L || Math.abs(playerPos - tlPos) <= 3000L)) {
+            if (durationMs <= 0L || playerPos <= durationMs + 2000L) {
+                return playerPos;
+            }
+        }
+        if (tlPos >= 0L) {
             return tlPos;
         }
-        if (playerPos > 0L && durationMs > 0L && playerPos > durationMs + 2000L && tlPos >= 0L) {
-            return tlPos;
-        }
-        if (playerPos >= 0L) {
-            return playerPos;
-        }
-        return Math.max(0L, tlPos);
+        return Math.max(0L, playerPos);
     }
 
     private static boolean seekToPositionMs(long posMs) {
@@ -8475,8 +8477,10 @@ public class LiquidGlassHelper {
     private static Runnable bufferingRestoreRunnable = null;
 
     private static long getExoPlayerDurationMs(Object player) {
+        long playerDur = 0L;
         if (player != null) {
-            String[] durMethods = new String[] { "getDuration", "getContentDuration", "m2", "l2" };
+            // ONLY use exact un-obfuscated Media3 Player method names
+            String[] durMethods = new String[] { "getDuration", "getContentDuration" };
             for (String name : durMethods) {
                 try {
                     Method m = player.getClass().getMethod(name);
@@ -8485,14 +8489,16 @@ public class LiquidGlassHelper {
                         if (res instanceof Long) {
                             long val = (Long) res;
                             if (val > 0L && val < 86400000L * 4L) {
-                                return val;
+                                playerDur = val;
+                                break;
                             }
                         }
                     }
                 } catch (Throwable ignored) {}
             }
         }
-        // Fallback to raw total duration captured on timeline TextView
+        long tvDur = 0L;
+        // Raw total duration captured on timeline TextView (ground truth even in remaining-time mode)
         View tl = (timelineRef != null) ? timelineRef.get() : null;
         if (tl != null) {
             View durView = findDurationTextView(tl);
@@ -8507,11 +8513,15 @@ public class LiquidGlassHelper {
                 }
                 long sec = parseTimeToSeconds(totalStr);
                 if (sec > 0L) {
-                    return sec * 1000L;
+                    tvDur = sec * 1000L;
                 }
             }
         }
-        return 0L;
+        if (playerDur > 0L && (tvDur <= 0L || Math.abs(playerDur - tvDur) <= 5000L)) {
+            return playerDur;
+        }
+        if (tvDur > 0L) return tvDur;
+        return playerDur;
     }
 
     private static View findElapsedTextView(View timeline) {
@@ -8584,6 +8594,9 @@ public class LiquidGlassHelper {
             ViewGroup root = findMainPlayerContainer(anchor);
             if (root != null) {
                 buf = findViewByClassNameContains(root, "PlayerBufferingLayout");
+                if (buf == null) {
+                    buf = findViewByClassNameContains(root, "Buffering");
+                }
                 if (buf != null) {
                     bufferingSpinnerRef = new WeakReference<View>(buf);
                 }

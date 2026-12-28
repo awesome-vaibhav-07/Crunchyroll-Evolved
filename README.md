@@ -179,12 +179,12 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
-## Recent Fixes & Improvements (v1.7.1)
+## Recent Fixes & Improvements (v1.7.2)
 
-- **Fix Forward/Backward Double-Tap Skip & Smaller Animation**:
-  - Resolved player position via `getCurrentPosition` first with fallback to timeline `SeekBar`/`elapsedTv` so backward skip rewinds properly and forward skip accumulates from the real playback position (never resetting to `0:00`/`0:10`).
-  - Added multi-method `seekTo` fallback and prevented `onPlayerControlsShown()` from cancelling an active rapid multi-tap skip streak.
-  - Scaled `FloatingSkipOverlayView` down (`~0.76x`: `22sp` tabular label, sleeker `3.2dp` chevrons, `38dp` perspective rings, subtle `10` drifting specks) for a cleaner, tighter animation.
+- **Fix Root Cause of Broken Skip (Always Starting at End of Video)**: Removed guessed R8-obfuscated ExoPlayer method names (`e2`/`j`/`k2`/`m2`/`l2`) from `getExoPlayerPositionMs()` and `getExoPlayerDurationMs()` in `LiquidGlassHelper` — on Crunchyroll `3.132.1`, one of those returned `durationMs` (`24:00`) instead of `currentPositionMs` (`0:47`), causing forward skip to clamp to `+0s` and backward skip to jump straight to `24:00 - N` (the credits). Position and duration now use only exact un-obfuscated Media3 getters cross-checked directly against the visible timeline `elapsedTv` / `SeekBar` / `durationTv`.
+
+### Previous (v1.7.1)
+- **Compact Floating Skip Animation**: Scaled `FloatingSkipOverlayView` down (`~0.76x`: `22sp` tabular label, sleeker `3.2dp` chevrons, `38dp` perspective rings, `10` drifting specks).
 
 ### Previous (v1.7.0)
 - **Floating Glowing Double-Tap Skip Overlay (Unlimited Multi-Tap)**: Replaced the opaque gray half-screen semicircle with a custom 60fps glowing floating overlay.

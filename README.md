@@ -179,15 +179,12 @@ Full per-patch documentation is available in [PATCHES.md](PATCHES.md).
 
 ---
 
-## Recent Fixes & Improvements (v1.7.2)
+## Recent Fixes & Improvements (v1.7.0)
 
-- **Fix Root Cause of Broken Skip (Always Starting at End of Video)**: Removed guessed R8-obfuscated ExoPlayer method names (`e2`/`j`/`k2`/`m2`/`l2`) from `getExoPlayerPositionMs()` and `getExoPlayerDurationMs()` in `LiquidGlassHelper` — on Crunchyroll `3.132.1`, one of those returned `durationMs` (`24:00`) instead of `currentPositionMs` (`0:47`), causing forward skip to clamp to `+0s` and backward skip to jump straight to `24:00 - N` (the credits). Position and duration now use only exact un-obfuscated Media3 getters cross-checked directly against the visible timeline `elapsedTv` / `SeekBar` / `durationTv`.
-
-### Previous (v1.7.1)
-- **Compact Floating Skip Animation**: Scaled `FloatingSkipOverlayView` down (`~0.76x`: `22sp` tabular label, sleeker `3.2dp` chevrons, `38dp` perspective rings, `10` drifting specks).
-
-### Previous (v1.7.0)
-- **Floating Glowing Double-Tap Skip Overlay (Unlimited Multi-Tap)**: Replaced the opaque gray half-screen semicircle with a custom 60fps glowing floating overlay.
+- **Floating Glowing Double-Tap Skip Overlay (Unlimited Multi-Tap)**:
+  - Replaced the opaque gray half-screen semicircle with a compact 60fps `FloatingSkipOverlayView` (`~0.76x` scale: `22sp` tabular numeral label, sleek `3.2dp` chevrons with `#FFE2B0 → #FF9A3C → #FF6B00` gradient & `55ms` staggered wave, `38dp` elliptical perspective ripple rings pooled at max 5, and `10` pre-allocated fine drifting amber specks toggled by `ENABLE_SKIP_PARTICLES`).
+  - Unlimited consecutive multi-taps (`+10s` → `+20s` → `+120s`+, no 30s cap), instant direction-switch commit, accurate boundary clamping near `0:00` / end-of-video, same-frame scrubber & timestamp sync, buffering spinner suppression (`450ms` post-commit), safe rapid multi-tap streak handling on controls auto-show, and `10dp` SeekBar thumb inset to prevent edge clipping.
+  - Uses exact un-obfuscated Media3 `getCurrentPosition`/`getDuration` getters cross-checked against visible timeline `elapsedTv`/`SeekBar`/`durationTv` plus multi-method `seekTo` fallbacks.
 
 ### Previous (v1.6.2)
 - **Fix Next Episode Dub/Sub Label Visibility**: Relaxed the thumbnail-to-title clearance check and right-boundary icon scan in `LiquidGlassWatchScreenHelper`.

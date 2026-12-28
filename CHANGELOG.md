@@ -1,3 +1,9 @@
+## [1.7.2](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.7.1...v1.7.2) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* fix skip jumping to end of video by removing obfuscated position/duration guesses ([e99f7ec](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/e99f7ec5b00528e74c5213968771eef750a16442))
+
 ## [1.7.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.7.0...v1.7.1) (2026-12-28)
 
 ### 🐛 Bug Fixes

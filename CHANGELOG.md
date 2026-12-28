@@ -1,3 +1,9 @@
+## [1.7.1](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.7.0...v1.7.1) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* fix forward/backward skip position resolution and refine compact skip animation ([9f3bbfa](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/9f3bbfa1e6a1c4caaaa136c17313fd7b72fac52e))
+
 ## [1.7.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.6.2...v1.7.0) (2026-12-28)
 
 ### ✨ New Features

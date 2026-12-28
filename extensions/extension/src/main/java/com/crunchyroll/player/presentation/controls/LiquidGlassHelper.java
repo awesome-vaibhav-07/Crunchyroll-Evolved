@@ -1624,21 +1624,73 @@ public class LiquidGlassHelper {
     }
 
     private static long getExoPlayerPositionMs(Object player) {
-        if (player == null) return 0L;
-        String[] posMethods = new String[] { "j", "e2", "getCurrentPosition" };
+        if (player == null) return -1L;
+        // Always try un-obfuscated Media3 interface method names FIRST
+        String[] posMethods = new String[] {
+                "getCurrentPosition", "getContentPosition", "e2", "j",
+                "k2", "i2", "h2", "g2", "f2", "d2"
+        };
         for (String name : posMethods) {
             try {
                 Method m = player.getClass().getMethod(name);
-                Object res = m.invoke(player);
-                if (res instanceof Long) {
-                    return (Long) res;
+                if (m.getReturnType() == long.class || m.getReturnType() == Long.class) {
+                    Object res = m.invoke(player);
+                    if (res instanceof Long) {
+                        long val = (Long) res;
+                        if (val >= 0L && val < 86400000L * 4L) {
+                            return val;
+                        }
+                    }
                 }
             } catch (Throwable ignored) {}
         }
-        return 0L;
+        return -1L;
+    }
+
+    private static long getTimelinePositionMs(long durationMs) {
+        View tl = (timelineRef != null) ? timelineRef.get() : null;
+        if (tl == null) return -1L;
+        // 1. Try SeekBar progress ratio (sub-second accurate when duration is known)
+        if (durationMs > 0L) {
+            View sbView = findSeekBarView(tl);
+            if (sbView instanceof ProgressBar) {
+                ProgressBar pb = (ProgressBar) sbView;
+                int max = pb.getMax();
+                int prog = pb.getProgress();
+                if (max > 0 && prog > 0) {
+                    return Math.round((prog / (double) max) * durationMs);
+                }
+            }
+        }
+        // 2. Fallback to elapsed timestamp TextView (e.g. "1:37" -> 97000ms)
+        View elapsedView = findElapsedTextView(tl);
+        if (elapsedView instanceof TextView) {
+            long sec = parseTimeToSeconds(((TextView) elapsedView).getText());
+            if (sec >= 0L) {
+                return sec * 1000L;
+            }
+        }
+        return -1L;
+    }
+
+    private static long resolveCurrentPositionMs(Object player, long durationMs) {
+        long playerPos = getExoPlayerPositionMs(player);
+        long tlPos = getTimelinePositionMs(durationMs);
+        // Guard against obfuscated ExoPlayer method returning 0L mid-video while timeline shows e.g. 1:37
+        if (playerPos <= 0L && tlPos > 0L) {
+            return tlPos;
+        }
+        if (playerPos > 0L && durationMs > 0L && playerPos > durationMs + 2000L && tlPos >= 0L) {
+            return tlPos;
+        }
+        if (playerPos >= 0L) {
+            return playerPos;
+        }
+        return Math.max(0L, tlPos);
     }
 
     private static boolean seekToPositionMs(long posMs) {
+        if (posMs < 0L) posMs = 0L;
         try {
             Object mzB = getPlayerControllerGateway();
             if (mzB != null) {
@@ -1652,9 +1704,23 @@ public class LiquidGlassHelper {
         try {
             Object player = getExoPlayer();
             if (player != null) {
-                Method seekMethod = player.getClass().getMethod("seekTo", long.class);
-                seekMethod.invoke(player, posMs);
-                return true;
+                try {
+                    Method seekMethod = player.getClass().getMethod("seekTo", long.class);
+                    seekMethod.invoke(player, posMs);
+                    return true;
+                } catch (Throwable ignored) {}
+                try {
+                    Method curIdxM = player.getClass().getMethod("getCurrentMediaItemIndex");
+                    int idx = (Integer) curIdxM.invoke(player);
+                    Method seekIdxM = player.getClass().getMethod("seekTo", int.class, long.class);
+                    seekIdxM.invoke(player, idx, posMs);
+                    return true;
+                } catch (Throwable ignored) {}
+                try {
+                    Method seekM = player.getClass().getMethod("k", long.class);
+                    seekM.invoke(player, posMs);
+                    return true;
+                } catch (Throwable ignored) {}
             }
         } catch (Throwable t) {
             android.util.Log.w("LiquidGlass", "player seekTo failed", t);
@@ -7945,8 +8011,11 @@ public class LiquidGlassHelper {
                     controlsVisibleState = true;
                     isBottomAnimatingOut = false;
 
-                    // Prevent HUD/overlay collision: immediately dismiss any fading skip overlay
-                    dismissSkipOverlayImmediately(true);
+                    // Prevent HUD/overlay collision when user toggles controls on,
+                    // without killing an active rapid double-tap skip streak mid-gesture.
+                    if (!skipActive || (SystemClock.uptimeMillis() - lastSkipTapUptimeMs >= 350L)) {
+                        dismissSkipOverlayImmediately(true);
+                    }
 
                     View bBar = (bottomToolbarRef != null) ? bottomToolbarRef.get() : null;
                     if (bBar != null) {
@@ -8390,7 +8459,7 @@ public class LiquidGlassHelper {
     private static final long BUFFERING_SUPPRESS_AFTER_COMMIT_MS = 450L;
     private static final boolean ENABLE_SKIP_PARTICLES = true;
     private static final int MAX_RIPPLE_RINGS = 5;
-    private static final int PARTICLE_COUNT = 12;
+    private static final int PARTICLE_COUNT = 10;
 
     private static WeakReference<FloatingSkipOverlayView> skipOverlayRef = null;
     private static WeakReference<View> bufferingSpinnerRef = null;
@@ -8401,6 +8470,7 @@ public class LiquidGlassHelper {
     private static long skipPendingMs = 0L;
     private static long skipDurationMs = 0L;
     private static int skipTapCount = 0;
+    private static long lastSkipTapUptimeMs = 0L;
     private static Runnable skipCommitRunnable = null;
     private static Runnable bufferingRestoreRunnable = null;
 
@@ -8580,8 +8650,8 @@ public class LiquidGlassHelper {
             }
         } else if (!skipActive) {
             Object player = getExoPlayer();
-            long curPos = Math.max(0L, getExoPlayerPositionMs(player));
             long dur = getExoPlayerDurationMs(player);
+            long curPos = resolveCurrentPositionMs(player, dur);
             if (dur > 0L && curPos > dur) curPos = dur;
 
             skipOriginMs = curPos;
@@ -8597,6 +8667,8 @@ public class LiquidGlassHelper {
                 skipDurationMs = getExoPlayerDurationMs(getExoPlayer());
             }
         }
+
+        lastSkipTapUptimeMs = SystemClock.uptimeMillis();
 
         long signedStep = isForward ? tapStepMs : -tapStepMs;
         long rawTarget = skipPendingMs + signedStep;
@@ -8785,15 +8857,15 @@ public class LiquidGlassHelper {
             setVisibility(View.GONE);
 
             this.baseTextSizePx = TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_SP, 30f, ctx.getResources().getDisplayMetrics());
+                    TypedValue.COMPLEX_UNIT_SP, 22f, ctx.getResources().getDisplayMetrics());
 
             chevronPaint.setStyle(Paint.Style.STROKE);
-            chevronPaint.setStrokeWidth(4.4f * d);
+            chevronPaint.setStrokeWidth(3.2f * d);
             chevronPaint.setStrokeCap(Paint.Cap.ROUND);
             chevronPaint.setStrokeJoin(Paint.Join.ROUND);
 
             chevronGlowPaint.setStyle(Paint.Style.STROKE);
-            chevronGlowPaint.setStrokeWidth(11.0f * d);
+            chevronGlowPaint.setStrokeWidth(7.5f * d);
             chevronGlowPaint.setStrokeCap(Paint.Cap.ROUND);
             chevronGlowPaint.setStrokeJoin(Paint.Join.ROUND);
             chevronGlowPaint.setColor(0xFFFF7A1A);
@@ -8801,7 +8873,7 @@ public class LiquidGlassHelper {
             Typeface boldSans = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
             textPaint.setTypeface(boldSans);
             textPaint.setTextAlign(Paint.Align.CENTER);
-            textPaint.setColor(0xFFFFF2DF);
+            textPaint.setColor(0xFFFFF7EB);
             textPaint.setTextSize(baseTextSizePx);
             if (Build.VERSION.SDK_INT >= 21) {
                 textPaint.setFontFeatureSettings("tnum");
@@ -8810,7 +8882,7 @@ public class LiquidGlassHelper {
             textGlowPaint.setTypeface(boldSans);
             textGlowPaint.setTextAlign(Paint.Align.CENTER);
             textGlowPaint.setStyle(Paint.Style.STROKE);
-            textGlowPaint.setStrokeWidth(6.0f * d);
+            textGlowPaint.setStrokeWidth(4.0f * d);
             textGlowPaint.setStrokeJoin(Paint.Join.ROUND);
             textGlowPaint.setColor(0xFFFF7A1A);
             textGlowPaint.setTextSize(baseTextSizePx);
@@ -8819,27 +8891,27 @@ public class LiquidGlassHelper {
             }
 
             ringPaint.setStyle(Paint.Style.STROKE);
-            ringPaint.setStrokeWidth(1.6f * d);
-            ringPaint.setColor(0xFFFFA547);
+            ringPaint.setStrokeWidth(1.25f * d);
+            ringPaint.setColor(0xFFFFAA52);
 
             ringGlowPaint.setStyle(Paint.Style.STROKE);
-            ringGlowPaint.setStrokeWidth(4.8f * d);
+            ringGlowPaint.setStrokeWidth(3.2f * d);
             ringGlowPaint.setColor(0xFFFF6B00);
 
             particlePaint.setStyle(Paint.Style.FILL);
-            particlePaint.setColor(0xFFFFB25E);
+            particlePaint.setColor(0xFFFFBA6E);
 
-            // Deterministic spread around indicator stack (zero Random allocs)
+            // Deterministic spread tightly around indicator stack (zero Random allocs)
             for (int i = 0; i < PARTICLE_COUNT; i++) {
                 float frac = (i + 0.5f) / PARTICLE_COUNT;
                 float angle = (float) (i * 2.399963); // golden angle spacing
-                pOffsetX[i] = (float) Math.cos(angle) * (18f + (i % 5) * 11f) * d;
-                pOffsetY[i] = (46f - frac * 98f) * d;
-                pSpeedY[i] = (18f + (i % 4) * 7f) * d;
-                pDriftX[i] = (float) Math.sin(angle) * 6f * d;
-                pSize[i] = (1.6f + (i % 3) * 0.9f) * d;
-                pPhase[i] = i * 0.55f;
-                pBaseAlpha[i] = 0.28f + (i % 3) * 0.14f;
+                pOffsetX[i] = (float) Math.cos(angle) * (12f + (i % 4) * 7f) * d;
+                pOffsetY[i] = (32f - frac * 68f) * d;
+                pSpeedY[i] = (14f + (i % 4) * 5f) * d;
+                pDriftX[i] = (float) Math.sin(angle) * 4f * d;
+                pSize[i] = (1.1f + (i % 3) * 0.45f) * d;
+                pPhase[i] = i * 0.62f;
+                pBaseAlpha[i] = 0.24f + (i % 3) * 0.12f;
             }
         }
 
@@ -8906,7 +8978,7 @@ public class LiquidGlassHelper {
 
         private void ensureShaders(int w, int h) {
             float cx = isForward ? (w * 0.74f) : (w * 0.26f);
-            float cy = h * 0.46f;
+            float cy = h * 0.47f;
             if (w == cachedShaderW && h == cachedShaderH && isForward == cachedShaderDir) {
                 return;
             }
@@ -8916,7 +8988,7 @@ public class LiquidGlassHelper {
             cachedCenterX = cx;
             cachedCenterY = cy;
 
-            float glowR = Math.min(w * 0.28f, 150f * d);
+            float glowR = Math.min(w * 0.20f, 105f * d);
             glowPaint.setShader(new RadialGradient(
                     cx, cy, Math.max(1f, glowR),
                     new int[] { 0xFFFF8C32, 0xFFFF7518, 0x00FF6B00 },
@@ -8924,7 +8996,7 @@ public class LiquidGlassHelper {
                     Shader.TileMode.CLAMP
             ));
 
-            float chevSpan = 28f * d;
+            float chevSpan = 20f * d;
             chevronGradLeft = cx - chevSpan;
             chevronGradRight = cx + chevSpan;
             if (isForward) {
@@ -8984,32 +9056,32 @@ public class LiquidGlassHelper {
             canvas.save();
             canvas.scale(exitScale, exitScale, cx, cy);
 
-            // 1. Soft local radial glow (8-12% max opacity warm orange — never a dark/gray wall!)
-            int glowAlpha = Math.round((0.08f + 0.04f * glowIntensity) * 255f * exitAlpha);
+            // 1. Soft local radial glow (7-11% max opacity warm orange — never a dark/gray wall!)
+            int glowAlpha = Math.round((0.07f + 0.04f * glowIntensity) * 255f * exitAlpha);
             glowPaint.setAlpha(glowAlpha);
-            canvas.drawCircle(cx, cy, Math.min(w * 0.28f, 150f * d), glowPaint);
+            canvas.drawCircle(cx, cy, Math.min(w * 0.20f, 105f * d), glowPaint);
 
             // 2. Concentric elliptical perspective ripple rings directly below label
-            float ringCenterY = cy + 44f * d;
-            float baseRx = 56f * d;
-            float baseRy = baseRx * 0.30f; // flattened 3D perspective plane
+            float ringCenterY = cy + 31f * d;
+            float baseRx = 38f * d;
+            float baseRy = baseRx * 0.28f; // flattened 3D perspective plane
             boolean anyRingAlive = false;
             for (int i = 0; i < MAX_RIPPLE_RINGS; i++) {
                 if (!ringActive[i]) continue;
-                float rt = (now - ringStartMs[i]) / 500f;
+                float rt = (now - ringStartMs[i]) / 480f;
                 if (rt >= 1f) {
                     ringActive[i] = false;
                     continue;
                 }
                 anyRingAlive = true;
                 float e = easeOutCubic(Math.max(0f, rt));
-                float scaleX = 0.45f + 0.80f * e; // 0.45 -> 1.25
+                float scaleX = 0.48f + 0.70f * e; // 0.48 -> 1.18
                 float rx = baseRx * scaleX;
                 float ry = baseRy * scaleX;
-                float ra = (0.85f * (1f - e)) * exitAlpha;
+                float ra = (0.78f * (1f - e)) * exitAlpha;
 
                 ringRect.set(cx - rx, ringCenterY - ry, cx + rx, ringCenterY + ry);
-                ringGlowPaint.setAlpha(Math.round(ra * 0.26f * 255f));
+                ringGlowPaint.setAlpha(Math.round(ra * 0.20f * 255f));
                 canvas.drawOval(ringRect, ringGlowPaint);
                 ringPaint.setAlpha(Math.round(ra * 255f));
                 canvas.drawOval(ringRect, ringPaint);
@@ -9020,10 +9092,10 @@ public class LiquidGlassHelper {
                 float tSec = now * 0.001f;
                 for (int i = 0; i < PARTICLE_COUNT; i++) {
                     pOffsetY[i] -= pSpeedY[i] * dtSec;
-                    if (pOffsetY[i] < -58f * d) {
-                        pOffsetY[i] = 48f * d;
+                    if (pOffsetY[i] < -40f * d) {
+                        pOffsetY[i] = 34f * d;
                     }
-                    float normY = (pOffsetY[i] + 58f * d) / (106f * d); // 0 top .. 1 bottom
+                    float normY = (pOffsetY[i] + 40f * d) / (74f * d); // 0 top .. 1 bottom
                     float edgeFade = Math.max(0f, Math.min(1f, Math.min(normY * 3f, (1f - normY) * 3f)));
                     float px = cx + pOffsetX[i] + (float) Math.sin(tSec * 1.4f + pPhase[i]) * pDriftX[i];
                     float py = cy + pOffsetY[i];
@@ -9035,25 +9107,25 @@ public class LiquidGlassHelper {
                 }
             }
 
-            // 4. Three bold rounded directional chevrons (>>> forward / <<< rewind)
+            // 4. Three sleek rounded directional chevrons (>>> forward / <<< rewind)
             //    Staggered wave traveling L->R (forward) or R->L (rewind) by 55ms
-            float chevY = cy - 22f * d;
-            float chevHalfH = 11.5f * d;
-            float chevHalfW = 7.8f * d;
-            float chevSpacing = 17.5f * d;
+            float chevY = cy - 16f * d;
+            float chevHalfH = 8.2f * d;
+            float chevHalfW = 5.4f * d;
+            float chevSpacing = 12.0f * d;
             float dirSign = isForward ? 1f : -1f;
             for (int i = 0; i < 3; i++) {
                 int waveOrder = isForward ? i : (2 - i);
                 long localMs = tapElapsed - waveOrder * 55L;
-                float pulse = 0.25f;
-                if (localMs >= 0L && localMs <= 340L) {
-                    float wt = localMs / 340f;
-                    pulse = 0.25f + 0.75f * (float) Math.sin(wt * Math.PI);
-                } else if (tapElapsed < 340L + 110L) {
-                    pulse = 0.25f;
+                float pulse = 0.30f;
+                if (localMs >= 0L && localMs <= 320L) {
+                    float wt = localMs / 320f;
+                    pulse = 0.30f + 0.70f * (float) Math.sin(wt * Math.PI);
+                } else if (tapElapsed < 320L + 110L) {
+                    pulse = 0.30f;
                 } else {
                     // Gently hold visible between rapid taps before exit
-                    pulse = 0.72f;
+                    pulse = 0.85f;
                 }
 
                 float centerOffset = (i - 1) * chevSpacing;
@@ -9063,47 +9135,47 @@ public class LiquidGlassHelper {
                 chevronPath.lineTo(chX + chevHalfW * dirSign, chevY);
                 chevronPath.lineTo(chX - chevHalfW * dirSign, chevY + chevHalfH);
 
-                chevronGlowPaint.setAlpha(Math.round(pulse * (0.28f + 0.14f * glowIntensity) * exitAlpha * 255f));
+                chevronGlowPaint.setAlpha(Math.round(pulse * (0.22f + 0.10f * glowIntensity) * exitAlpha * 255f));
                 canvas.drawPath(chevronPath, chevronGlowPaint);
                 chevronPaint.setAlpha(Math.round(pulse * exitAlpha * 255f));
                 canvas.drawPath(chevronPath, chevronPaint);
             }
 
             // 5. Dynamic tabular counter label directly underneath (+10s, +20s, +120s, -10s, ...)
-            //    Pop bounce 0.92 -> 1.08 -> 1.0 over 140ms + subtle directional nudge (+/-5dp -> 0)
+            //    Tight pop bounce 0.93 -> 1.06 -> 1.0 over 130ms + subtle nudge (+/-3.5dp -> 0)
             float popScale = 1f;
             float nudgeX = 0f;
-            if (tapElapsed <= 140L) {
-                float pt = tapElapsed / 140f;
+            if (tapElapsed <= 130L) {
+                float pt = tapElapsed / 130f;
                 float amp = lastTapClamped ? 0.5f : 1.0f;
                 if (pt < 0.45f) {
                     float s = pt / 0.45f;
-                    popScale = (1f - 0.08f * amp) + (0.16f * amp) * easeOutCubic(s); // 0.92 -> 1.08
+                    popScale = (1f - 0.07f * amp) + (0.13f * amp) * easeOutCubic(s); // 0.93 -> 1.06
                 } else {
                     float s = (pt - 0.45f) / 0.55f;
-                    popScale = (1f + 0.08f * amp) - (0.08f * amp) * easeOutCubic(s); // 1.08 -> 1.00
+                    popScale = (1f + 0.06f * amp) - (0.06f * amp) * easeOutCubic(s); // 1.06 -> 1.00
                 }
-                nudgeX = lastTapClamped ? 0f : (dirSign * 5.0f * d * (1f - easeOutCubic(pt)));
+                nudgeX = lastTapClamped ? 0f : (dirSign * 3.5f * d * (1f - easeOutCubic(pt)));
             }
 
-            float maxTextW = Math.max(80f * d, w * 0.42f);
+            float maxTextW = Math.max(70f * d, w * 0.36f);
             textPaint.setTextSize(baseTextSizePx);
             float measuredW = textPaint.measureText(labelText);
             float fitSize = baseTextSizePx;
             if (measuredW > maxTextW && measuredW > 1f) {
-                fitSize = Math.max(18f * d, baseTextSizePx * (maxTextW / measuredW));
+                fitSize = Math.max(15f * d, baseTextSizePx * (maxTextW / measuredW));
                 textPaint.setTextSize(fitSize);
             }
             textGlowPaint.setTextSize(fitSize);
 
             Paint.FontMetrics fm = textPaint.getFontMetrics();
-            float textCenterY = cy + 16f * d;
+            float textCenterY = cy + 11f * d;
             float baselineY = textCenterY - (fm.ascent + fm.descent) * 0.5f;
 
             canvas.save();
             canvas.translate(nudgeX, 0f);
             canvas.scale(popScale, popScale, cx, textCenterY);
-            textGlowPaint.setAlpha(Math.round((0.32f + 0.16f * glowIntensity) * exitAlpha * 255f));
+            textGlowPaint.setAlpha(Math.round((0.24f + 0.12f * glowIntensity) * exitAlpha * 255f));
             canvas.drawText(labelText, cx, baselineY, textGlowPaint);
             textPaint.setAlpha(Math.round(exitAlpha * 255f));
             canvas.drawText(labelText, cx, baselineY, textPaint);

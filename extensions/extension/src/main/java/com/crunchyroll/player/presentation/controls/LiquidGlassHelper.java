@@ -669,7 +669,6 @@ public class LiquidGlassHelper {
                             int thumbInset = (int) Math.ceil(10f * density);
                             sb.setPadding(thumbInset, sb.getPaddingTop(), thumbInset, sb.getPaddingBottom());
                             sb.setThumbOffset(0);
-                            sb.setClipToPadding(false);
                         }
                     }
 

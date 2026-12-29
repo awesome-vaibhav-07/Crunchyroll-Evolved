@@ -212,7 +212,20 @@ Every individual feature is now exposed as its own separate toggleable Morphe pa
 
 ---
 
-## Recent Fixes & Improvements (v1.7.0)
+## Recent Fixes & Improvements (v2.0.0)
+
+- **Elastic Liquid Glass Navbar & Swipe-to-Change Gesture**:
+  - Added interactive horizontal swipe-to-change scrubbing across both Compose `MobileBottomNavigation` and View `BottomNavigationBarLayout` via a guarded Activity `Window.Callback` (`NavBarSwipeWindowCallback`), with `CLOCK_TICK` haptics, velocity stretch, `tanh` rubber-band edge overflow, fling bias, and clean press-cancel handling.
+  - Added unclipped GPU-friendly `FloatingLensOverlayView` pill lift animation (sleek horizontal capsule proportions, top/bottom screen-edge clamping, zero double-pill ghosting, and crisper `1.35dp` outer glass rim).
+- **Poster Border Glow Customization Menu (Account → MOD Settings → `Poster Border Glow`)**:
+  - Boosted default poster border glow intensity to **`70%`** with persistent intensity (`0%`–`100%`) and custom hex color (`#RGB`, `RRGGBB`, `#RRGGBB`, `#AARRGGBB`) settings.
+  - Added a dark Liquid Glass customization dialog with a live `18dp`-rounded **Sample Poster** preview, `SeekBar` intensity slider, hex color input with swatch & validation, 6 preset color chips, and live reflection updates to `Lbp0/PosterGlowDrawer;` (`COLORS_BLOOM` & `COLORS_RIM`).
+  - Wired into **both** Compose `ProfileContent` (`createAccountModCreditsView`) and Fragment `SettingsListFragment` (`injectModSettingsPreferences`).
+
+### Previous (v1.8.0)
+- **38 Modular Single-Feature Patches**: Split the bundle from `13` patches into `38` individual toggleable patches backed by patch-time feature flags in `LiquidGlassFeatures`.
+
+### Previous (v1.7.0)
 
 - **Floating Glowing Double-Tap Skip Overlay (Unlimited Multi-Tap)**:
   - Replaced the opaque gray half-screen semicircle with a compact 60fps `FloatingSkipOverlayView` (`~0.76x` scale: `22sp` tabular numeral label, sleek `3.2dp` chevrons with `#FFE2B0 → #FF9A3C → #FF6B00` gradient & `55ms` staggered wave, `38dp` elliptical perspective ripple rings pooled at max 5, and `10` pre-allocated fine drifting amber specks toggled by `ENABLE_SKIP_PARTICLES`).

@@ -32,21 +32,39 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.text.Editable;
+import android.text.InputFilter;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.TypedValue;
+import android.view.ActionMode;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
+import android.view.KeyboardShortcutGroup;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.MotionEvent;
+import android.view.SearchEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -79,6 +97,244 @@ public class LiquidGlassNavBarHelper {
     private static int sLastSelectedVisualIndex = -1;
     private static int sComposeLastSelectedIndex = -1;
     private static boolean sIsCapturingBackdrop = false;
+    private static boolean sSynthesizingNavTap = false;
+
+    private static void installSwipeWindowCallback(Activity activity, LiquidGlassDockContainer dock) {
+        if (activity == null || dock == null) return;
+        Window window = activity.getWindow();
+        if (window == null) return;
+        Window.Callback current = window.getCallback();
+        if (current instanceof NavBarSwipeWindowCallback) {
+            ((NavBarSwipeWindowCallback) current).setDock(dock);
+            return;
+        }
+        if (current == null) return;
+        window.setCallback(new NavBarSwipeWindowCallback(current, activity, dock));
+    }
+
+    private static final class NavBarSwipeWindowCallback implements Window.Callback {
+        private final Window.Callback wrapped;
+        private final WeakReference<Activity> activityRef;
+        private WeakReference<LiquidGlassDockContainer> dockRef;
+
+        private boolean tracking = false;
+        private boolean dragging = false;
+        private float downRawX = 0f;
+        private float downRawY = 0f;
+        private int startTab = 0;
+        private int activePointerId = MotionEvent.INVALID_POINTER_ID;
+        private VelocityTracker velocityTracker = null;
+        private final int[] dockLoc = new int[2];
+
+        NavBarSwipeWindowCallback(Window.Callback wrapped, Activity activity, LiquidGlassDockContainer dock) {
+            this.wrapped = wrapped;
+            this.activityRef = new WeakReference<Activity>(activity);
+            this.dockRef = new WeakReference<LiquidGlassDockContainer>(dock);
+        }
+
+        void setDock(LiquidGlassDockContainer dock) {
+            this.dockRef = new WeakReference<LiquidGlassDockContainer>(dock);
+        }
+
+        private void resetTracker() {
+            if (velocityTracker != null) {
+                velocityTracker.recycle();
+                velocityTracker = null;
+            }
+            tracking = false;
+            dragging = false;
+            activePointerId = MotionEvent.INVALID_POINTER_ID;
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            if (sSynthesizingNavTap || ev == null) {
+                return wrapped.dispatchTouchEvent(ev);
+            }
+            LiquidGlassDockContainer dock = dockRef != null ? dockRef.get() : null;
+            if (dock == null) {
+                dock = sActiveDockRef != null ? sActiveDockRef.get() : null;
+            }
+            if (dock == null || !dock.isShown() || !dock.isAttachedToWindow()
+                    || dock.getWidth() <= 0 || dock.getHeight() <= 0
+                    || !isLiquidGlassEnabledCached()
+                    || !LiquidGlassFeatures.isNavFloatingBottomBar()) {
+                if (tracking) {
+                    resetTracker();
+                }
+                return wrapped.dispatchTouchEvent(ev);
+            }
+
+            int action = ev.getActionMasked();
+            float rawX = ev.getRawX();
+            float rawY = ev.getRawY();
+            dock.getLocationOnScreen(dockLoc);
+            float localX = rawX - dockLoc[0];
+            float localY = rawY - dockLoc[1];
+
+            if (action == MotionEvent.ACTION_DOWN) {
+                resetTracker();
+                float slopPad = dpf(dock.getContext(), 6f);
+                if (localX >= -slopPad && localX <= dock.getWidth() + slopPad
+                        && localY >= -slopPad && localY <= dock.getHeight() + slopPad) {
+                    tracking = true;
+                    dragging = false;
+                    downRawX = rawX;
+                    downRawY = rawY;
+                    activePointerId = ev.getPointerId(0);
+                    startTab = dock.getSelectedVisualIndex();
+                    velocityTracker = VelocityTracker.obtain();
+                    velocityTracker.addMovement(ev);
+                    dock.onTouchPressDown(localX);
+                }
+                return wrapped.dispatchTouchEvent(ev);
+            }
+
+            if (!tracking) {
+                return wrapped.dispatchTouchEvent(ev);
+            }
+
+            if (velocityTracker != null) {
+                velocityTracker.addMovement(ev);
+            }
+
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dx = rawX - downRawX;
+                float dy = rawY - downRawY;
+                int touchSlop = Math.max(dp(dock.getContext(), 8f),
+                        ViewConfiguration.get(dock.getContext()).getScaledTouchSlop());
+
+                if (!dragging) {
+                    if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 0.72f) {
+                        dragging = true;
+                        // Cancel underlying Compose/View tap press so releasing doesn't click start tab
+                        MotionEvent cancelEv = MotionEvent.obtain(
+                                ev.getDownTime(),
+                                ev.getEventTime(),
+                                MotionEvent.ACTION_CANCEL,
+                                ev.getX(),
+                                ev.getY(),
+                                0
+                        );
+                        try {
+                            sSynthesizingNavTap = true;
+                            wrapped.dispatchTouchEvent(cancelEv);
+                        } finally {
+                            sSynthesizingNavTap = false;
+                            cancelEv.recycle();
+                        }
+                        dock.onDragStart(localX);
+                        dock.onDragMove(localX, 0f);
+                        return true;
+                    } else if (Math.abs(dy) > touchSlop * 1.4f && Math.abs(dy) > Math.abs(dx)) {
+                        // Vertical scroll gesture; release pill cleanly and yield
+                        dock.onTouchPressUp();
+                        resetTracker();
+                        return wrapped.dispatchTouchEvent(ev);
+                    }
+                    return wrapped.dispatchTouchEvent(ev);
+                } else {
+                    float vx = 0f;
+                    if (velocityTracker != null) {
+                        velocityTracker.computeCurrentVelocity(1000);
+                        vx = velocityTracker.getXVelocity(activePointerId);
+                    }
+                    dock.onDragMove(localX, vx);
+                    return true;
+                }
+            }
+
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (dragging) {
+                    float vx = 0f;
+                    if (velocityTracker != null) {
+                        velocityTracker.computeCurrentVelocity(1000);
+                        vx = velocityTracker.getXVelocity(activePointerId);
+                    }
+                    final int targetTab = dock.computeTargetTabOnRelease(localX, vx);
+                    final Activity act = activityRef.get();
+                    final LiquidGlassDockContainer targetDock = dock;
+                    final boolean shouldSwitch = (action == MotionEvent.ACTION_UP);
+                    resetTracker();
+                    targetDock.onDragEnd(targetTab);
+                    if (shouldSwitch && targetTab != startTab) {
+                        MAIN_HANDLER.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                triggerTabSelection(act, targetDock, targetTab);
+                            }
+                        });
+                    }
+                    return true;
+                } else {
+                    dock.onTouchPressUp();
+                    resetTracker();
+                    return wrapped.dispatchTouchEvent(ev);
+                }
+            }
+
+            return wrapped.dispatchTouchEvent(ev);
+        }
+
+        private void triggerTabSelection(Activity act, LiquidGlassDockContainer dock, int targetTab) {
+            if (dock == null) return;
+            try {
+                if (dock.hostsViewTabs && dock.boundBottomBar != null) {
+                    List<View> tabs = collectVisibleTabItems(dock.boundBottomBar);
+                    if (targetTab >= 0 && targetTab < tabs.size()) {
+                        tabs.get(targetTab).performClick();
+                    }
+                    return;
+                }
+                if (act == null || !dock.isShown()) return;
+                float[] bounds = dock.computeTabSlotBounds(targetTab);
+                if (bounds == null) return;
+                int[] loc = new int[2];
+                dock.getLocationInWindow(loc);
+                float tapX = loc[0] + bounds[0];
+                float tapY = loc[1] + dock.getHeight() * 0.5f;
+                long now = SystemClock.uptimeMillis();
+                MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, tapX, tapY, 0);
+                MotionEvent up = MotionEvent.obtain(now, now + 24L, MotionEvent.ACTION_UP, tapX, tapY, 0);
+                try {
+                    sSynthesizingNavTap = true;
+                    wrapped.dispatchTouchEvent(down);
+                    wrapped.dispatchTouchEvent(up);
+                } finally {
+                    sSynthesizingNavTap = false;
+                    down.recycle();
+                    up.recycle();
+                }
+            } catch (Throwable t) {
+                android.util.Log.w(TAG, "triggerTabSelection failed", t);
+            }
+        }
+
+        @Override public boolean dispatchKeyEvent(KeyEvent event) { return wrapped.dispatchKeyEvent(event); }
+        @Override public boolean dispatchKeyShortcutEvent(KeyEvent event) { return wrapped.dispatchKeyShortcutEvent(event); }
+        @Override public boolean dispatchTrackballEvent(MotionEvent event) { return wrapped.dispatchTrackballEvent(event); }
+        @Override public boolean dispatchGenericMotionEvent(MotionEvent event) { return wrapped.dispatchGenericMotionEvent(event); }
+        @Override public boolean dispatchPopulateAccessibilityEvent(AccessibilityEvent event) { return wrapped.dispatchPopulateAccessibilityEvent(event); }
+        @Override public View onCreatePanelView(int featureId) { return wrapped.onCreatePanelView(featureId); }
+        @Override public boolean onCreatePanelMenu(int featureId, Menu menu) { return wrapped.onCreatePanelMenu(featureId, menu); }
+        @Override public boolean onPreparePanel(int featureId, View view, Menu menu) { return wrapped.onPreparePanel(featureId, view, menu); }
+        @Override public boolean onMenuOpened(int featureId, Menu menu) { return wrapped.onMenuOpened(featureId, menu); }
+        @Override public boolean onMenuItemSelected(int featureId, MenuItem item) { return wrapped.onMenuItemSelected(featureId, item); }
+        @Override public void onWindowAttributesChanged(WindowManager.LayoutParams attrs) { wrapped.onWindowAttributesChanged(attrs); }
+        @Override public void onContentChanged() { wrapped.onContentChanged(); }
+        @Override public void onWindowFocusChanged(boolean hasFocus) { wrapped.onWindowFocusChanged(hasFocus); }
+        @Override public void onAttachedToWindow() { wrapped.onAttachedToWindow(); }
+        @Override public void onDetachedFromWindow() { wrapped.onDetachedFromWindow(); }
+        @Override public void onPanelClosed(int featureId, Menu menu) { wrapped.onPanelClosed(featureId, menu); }
+        @Override public boolean onSearchRequested() { return wrapped.onSearchRequested(); }
+        @Override public boolean onSearchRequested(SearchEvent searchEvent) { return wrapped.onSearchRequested(searchEvent); }
+        @Override public ActionMode onWindowStartingActionMode(ActionMode.Callback callback) { return wrapped.onWindowStartingActionMode(callback); }
+        @Override public ActionMode onWindowStartingActionMode(ActionMode.Callback callback, int type) { return wrapped.onWindowStartingActionMode(callback, type); }
+        @Override public void onActionModeStarted(ActionMode mode) { wrapped.onActionModeStarted(mode); }
+        @Override public void onActionModeFinished(ActionMode mode) { wrapped.onActionModeFinished(mode); }
+        @Override public void onProvideKeyboardShortcuts(List<KeyboardShortcutGroup> data, Menu menu, int deviceId) { wrapped.onProvideKeyboardShortcuts(data, menu, deviceId); }
+        @Override public void onPointerCaptureChanged(boolean hasCapture) { wrapped.onPointerCaptureChanged(hasCapture); }
+    }
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
@@ -95,6 +351,7 @@ public class LiquidGlassNavBarHelper {
             try {
                 SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREF_MOD_FILE, Context.MODE_PRIVATE);
                 val = sp.getBoolean(KEY_LIQUID_GLASS_ENABLED, true);
+                applyPosterGlowConfig(ctx);
             } catch (Throwable ignored) {}
         }
         sLiquidGlassEnabled = Boolean.valueOf(val);
@@ -507,9 +764,12 @@ public class LiquidGlassNavBarHelper {
                     dock.snapToVisualIndex(selectedIndex);
                 } else if (selectedIndex != sComposeLastSelectedIndex || dock.getSelectedVisualIndex() != selectedIndex) {
                     sComposeLastSelectedIndex = selectedIndex;
-                    dock.animateToVisualIndex(selectedIndex);
+                    if (!dock.isDraggingOrSettlingTo(selectedIndex)) {
+                        dock.animateToVisualIndex(selectedIndex);
+                    }
                 }
             }
+            installSwipeWindowCallback(findActivityFromContext(dock.getContext()), dock);
         } catch (Throwable t) {
             android.util.Log.w(TAG, "updateComposeBackdropView failed", t);
         }
@@ -1113,11 +1373,100 @@ public class LiquidGlassNavBarHelper {
     }
 
     public static View createAccountModCreditsView(final Context ctx) {
+        if (ctx != null) {
+            applyPosterGlowConfig(ctx);
+        }
+        android.widget.LinearLayout wrapper = new android.widget.LinearLayout(ctx);
+        wrapper.setOrientation(android.widget.LinearLayout.VERTICAL);
+        wrapper.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
+        // 1. Poster Border Glow Customization row (always visible in Compose Account -> MOD Settings!)
+        int curIntensity = getPosterGlowIntensity(ctx);
+        int curColor = getPosterGlowColor(ctx);
+        final float d = dpf(ctx, 1f);
+
+        android.widget.LinearLayout glowRow = new android.widget.LinearLayout(ctx);
+        glowRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        glowRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        glowRow.setMinimumHeight(dp(ctx, 56));
+        glowRow.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
+        glowRow.setClickable(true);
+        glowRow.setFocusable(true);
+        GradientDrawable glowBg = new GradientDrawable();
+        glowBg.setShape(GradientDrawable.RECTANGLE);
+        glowBg.setCornerRadius(24f * d);
+        glowBg.setColor(0xB811131A);
+        glowBg.setStroke(Math.max(1, dp(ctx, 1f)), 0x3DFFFFFF);
+        glowRow.setBackground(glowBg);
+        android.widget.LinearLayout.LayoutParams glowRowLp = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        glowRowLp.leftMargin = dp(ctx, 16);
+        glowRowLp.rightMargin = dp(ctx, 16);
+        glowRowLp.topMargin = dp(ctx, 4);
+        glowRowLp.bottomMargin = dp(ctx, 6);
+        glowRow.setLayoutParams(glowRowLp);
+
+        final android.widget.ImageView glowIconView = new android.widget.ImageView(ctx);
+        int glowIconSize = dp(ctx, 24);
+        android.widget.LinearLayout.LayoutParams giLp =
+                new android.widget.LinearLayout.LayoutParams(glowIconSize, glowIconSize);
+        giLp.setMarginEnd(dp(ctx, 14));
+        glowIconView.setLayoutParams(giLp);
+        try {
+            glowIconView.setImageDrawable(createPosterGlowIconDrawable(ctx, 24, curColor));
+        } catch (Throwable ignored) {}
+        glowRow.addView(glowIconView);
+
+        android.widget.LinearLayout glowTextCol = new android.widget.LinearLayout(ctx);
+        glowTextCol.setOrientation(android.widget.LinearLayout.VERTICAL);
+        glowTextCol.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ));
+
+        android.widget.TextView glowTitleTv = new android.widget.TextView(ctx);
+        glowTitleTv.setText("Poster Border Glow");
+        glowTitleTv.setTextColor(Color.WHITE);
+        glowTitleTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        glowTitleTv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        glowTitleTv.setSingleLine(true);
+        glowTextCol.addView(glowTitleTv);
+
+        final android.widget.TextView glowSubTv = new android.widget.TextView(ctx);
+        glowSubTv.setText(formatPosterGlowSummary(curIntensity, curColor));
+        glowSubTv.setTextColor(0xB3FFFFFF);
+        glowSubTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        glowSubTv.setSingleLine(true);
+        glowSubTv.setPadding(0, dp(ctx, 1), 0, 0);
+        glowTextCol.addView(glowSubTv);
+        glowRow.addView(glowTextCol);
+
+        android.widget.TextView glowArrowTv = new android.widget.TextView(ctx);
+        glowArrowTv.setText("\u203A");
+        glowArrowTv.setTextColor(0xB3FFFFFF);
+        glowArrowTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22f);
+        glowArrowTv.setPadding(dp(ctx, 8), 0, 0, dp(ctx, 2));
+        glowRow.addView(glowArrowTv);
+
+        glowRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Context clickCtx = v.getContext() != null ? v.getContext() : ctx;
+                Activity act = findActivity(clickCtx);
+                Context dialogCtx = (act != null) ? act : clickCtx;
+                if (dialogCtx == null) return;
+                showPosterGlowDialog(null, dialogCtx, null, glowSubTv, glowIconView);
+            }
+        });
+        wrapper.addView(glowRow);
+
+        // 2. Protected Patch Credits Row (preserved below)
         if (!LiquidGlassHelper.SHOW_MOD_CREDITS) {
-            View empty = new View(ctx);
-            empty.setVisibility(View.GONE);
-            empty.setLayoutParams(new ViewGroup.LayoutParams(0, 0));
-            return empty;
+            return wrapper;
         }
         android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -1202,7 +1551,8 @@ public class LiquidGlassNavBarHelper {
             }
         });
 
-        return row;
+        wrapper.addView(row);
+        return wrapper;
     }
 
     public static void injectModSettingsPreferences(Object fragmentObj, Object prefScreenObj) {
@@ -1220,6 +1570,39 @@ public class LiquidGlassNavBarHelper {
                 Object sw = findPreferenceInGroup(existing, "mod_liquid_glass_style");
                 if (sw != null) {
                     invokeBooleanMethod(sw, "z", glassEnabled);
+                }
+                Object pg = findPreferenceInGroup(existing, "mod_poster_glow_settings");
+                if (pg != null) {
+                    int ci = getPosterGlowIntensity(ctx);
+                    int cc = getPosterGlowColor(ctx);
+                    setFieldValue(pg, "i", formatPosterGlowSummary(ci, cc));
+                    try {
+                        setFieldValue(pg, "k", createPosterGlowIconDrawable(ctx, 24, cc));
+                    } catch (Throwable ignored) {}
+                } else {
+                    try {
+                        Class<?> prefClsEx = Class.forName("androidx.preference.Preference");
+                        Constructor<?> prefCtorEx = prefClsEx.getConstructor(Context.class);
+                        Object pgNew = prefCtorEx.newInstance(ctx);
+                        int ci = getPosterGlowIntensity(ctx);
+                        int cc = getPosterGlowColor(ctx);
+                        setFieldValue(pgNew, "h", "Poster Border Glow");
+                        setFieldValue(pgNew, "i", formatPosterGlowSummary(ci, cc));
+                        setFieldValue(pgNew, "l", "mod_poster_glow_settings");
+                        setBooleanField(pgNew, "r", false);
+                        setIntField(pgNew, "f", 1);
+                        if (sw != null) {
+                            setIntField(pgNew, "E", getIntField(sw, "E", 0));
+                        }
+                        setIntField(pgNew, "F", 0);
+                        setFieldValue(pgNew, "k", createPosterGlowIconDrawable(ctx, 24, cc));
+                        setBooleanField(pgNew, "B", true);
+                        attachChildToGroup(existing, pgNew, prefManager);
+                        Object adp = getFieldValue(prefScreenObj, "G");
+                        if (adp != null) {
+                            adp.getClass().getMethod("f").invoke(adp);
+                        }
+                    } catch (Throwable ignored) {}
                 }
                 return;
             }
@@ -1252,6 +1635,8 @@ public class LiquidGlassNavBarHelper {
             }
 
             // 2. Liquid Glass Style Switch row (single source of truth in MOD Settings)
+            Class<?> prefCls = Class.forName("androidx.preference.Preference");
+            Constructor<?> prefCtor = prefCls.getConstructor(Context.class);
             Class<?> switchCls = Class.forName("androidx.preference.SwitchPreferenceCompat");
             Constructor<?> switchCtor = switchCls.getConstructor(Context.class);
             Object liquidGlassPref = switchCtor.newInstance(ctx);
@@ -1271,15 +1656,34 @@ public class LiquidGlassNavBarHelper {
             } catch (Throwable ignored) {}
             invokeBooleanMethod(liquidGlassPref, "z", glassEnabled);
 
+            // 2b. Poster Border Glow Customization row
+            Object posterGlowPref = prefCtor.newInstance(ctx);
+            int curIntensity = getPosterGlowIntensity(ctx);
+            int curColor = getPosterGlowColor(ctx);
+            setFieldValue(posterGlowPref, "h", "Poster Border Glow");
+            setFieldValue(posterGlowPref, "i", formatPosterGlowSummary(curIntensity, curColor));
+            setFieldValue(posterGlowPref, "l", "mod_poster_glow_settings");
+            setBooleanField(posterGlowPref, "r", false);
+            setIntField(posterGlowPref, "f", 1);
+            if (sampleRegularPref != null) {
+                setIntField(posterGlowPref, "E", getIntField(sampleRegularPref, "E", 0));
+            } else if (prefPin != null) {
+                setIntField(posterGlowPref, "E", getIntField(prefPin, "E", 0));
+            }
+            setIntField(posterGlowPref, "F", 0);
+            try {
+                Drawable glowIcon = createPosterGlowIconDrawable(ctx, 24, curColor);
+                setFieldValue(posterGlowPref, "k", glowIcon);
+                setBooleanField(posterGlowPref, "B", true);
+            } catch (Throwable ignored) {}
+
             // 3. Protected Patch Credits Row (always shown)
-            Class<?> prefCls = Class.forName("androidx.preference.Preference");
-            Constructor<?> prefCtor = prefCls.getConstructor(Context.class);
             Object vaibhavPref = prefCtor.newInstance(ctx);
             setFieldValue(vaibhavPref, "h", LiquidGlassHelper.getCreditTitle());
             setFieldValue(vaibhavPref, "i", LiquidGlassHelper.getCreditSubtitle());
             setFieldValue(vaibhavPref, "l", "mod_by_vaibhav");
             setBooleanField(vaibhavPref, "r", false);
-            setIntField(vaibhavPref, "f", 1);
+            setIntField(vaibhavPref, "f", 2);
             if (sampleRegularPref != null) {
                 setIntField(vaibhavPref, "E", getIntField(sampleRegularPref, "E", 0));
             } else if (prefPin != null) {
@@ -1298,6 +1702,7 @@ public class LiquidGlassNavBarHelper {
             if (LiquidGlassFeatures.isAccountModGlassToggle()) {
                 attachChildToGroup(modCategory, liquidGlassPref, prefManager);
             }
+            attachChildToGroup(modCategory, posterGlowPref, prefManager);
             LiquidGlassHelper.SHOW_MOD_CREDITS = LiquidGlassHelper.verifyCreditsIntegrity();
             attachChildToGroup(modCategory, vaibhavPref, prefManager);
 
@@ -1357,6 +1762,13 @@ public class LiquidGlassNavBarHelper {
                 return true;
             }
 
+            if ("mod_poster_glow_settings".equals(key)) {
+                if (ctx != null) {
+                    showPosterGlowDialog(fragmentObj, ctx, prefObj);
+                }
+                return true;
+            }
+
             if ("mod_by_vaibhav".equals(key)) {
                 if (ctx != null) {
                     try {
@@ -1381,6 +1793,644 @@ public class LiquidGlassNavBarHelper {
             android.util.Log.w(TAG, "handleModPreferenceClick failed", t);
         }
         return false;
+    }
+
+    // ==========================================
+    // Poster Border Glow Customization (Live + Persistent)
+    // ==========================================
+    private static final String KEY_POSTER_GLOW_INTENSITY = "poster_glow_intensity";
+    private static final String KEY_POSTER_GLOW_COLOR = "poster_glow_color";
+    private static final int DEFAULT_POSTER_GLOW_INTENSITY = 70; // boosted default (0-100)
+    private static final int DEFAULT_POSTER_GLOW_COLOR = 0xFFFFFFFF; // frosted ice-white glass
+
+    public static int getPosterGlowIntensity(Context ctx) {
+        if (ctx == null) return DEFAULT_POSTER_GLOW_INTENSITY;
+        try {
+            SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREF_MOD_FILE, Context.MODE_PRIVATE);
+            int val = sp.getInt(KEY_POSTER_GLOW_INTENSITY, DEFAULT_POSTER_GLOW_INTENSITY);
+            return Math.max(0, Math.min(100, val));
+        } catch (Throwable ignored) {
+            return DEFAULT_POSTER_GLOW_INTENSITY;
+        }
+    }
+
+    public static int getPosterGlowColor(Context ctx) {
+        if (ctx == null) return DEFAULT_POSTER_GLOW_COLOR;
+        try {
+            SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREF_MOD_FILE, Context.MODE_PRIVATE);
+            return 0xFF000000 | (sp.getInt(KEY_POSTER_GLOW_COLOR, DEFAULT_POSTER_GLOW_COLOR) & 0x00FFFFFF);
+        } catch (Throwable ignored) {
+            return DEFAULT_POSTER_GLOW_COLOR;
+        }
+    }
+
+    public static void setPosterGlowConfig(Context ctx, int intensity, int colorRgb) {
+        int safeIntensity = Math.max(0, Math.min(100, intensity));
+        int safeColor = 0xFF000000 | (colorRgb & 0x00FFFFFF);
+        if (ctx != null) {
+            try {
+                ctx.getApplicationContext()
+                        .getSharedPreferences(PREF_MOD_FILE, Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt(KEY_POSTER_GLOW_INTENSITY, safeIntensity)
+                        .putInt(KEY_POSTER_GLOW_COLOR, safeColor)
+                        .apply();
+            } catch (Throwable ignored) {}
+        }
+        applyPosterGlowToDrawer(safeIntensity, safeColor);
+    }
+
+    public static void applyPosterGlowConfig(Context ctx) {
+        applyPosterGlowToDrawer(getPosterGlowIntensity(ctx), getPosterGlowColor(ctx));
+    }
+
+    private static int blendColors(int c1, int c2, float t) {
+        int r = Math.round(((c1 >> 16) & 0xFF) * (1f - t) + ((c2 >> 16) & 0xFF) * t);
+        int g = Math.round(((c1 >> 8) & 0xFF) * (1f - t) + ((c2 >> 8) & 0xFF) * t);
+        int b = Math.round((c1 & 0xFF) * (1f - t) + (c2 & 0xFF) * t);
+        return ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+    }
+
+    private static int withAlphaRgb(int rgb, int alpha) {
+        int a = Math.max(0, Math.min(255, alpha));
+        return (a << 24) | (rgb & 0x00FFFFFF);
+    }
+
+    private static int[] computePosterGlowPalette(int intensity, int colorRgb, boolean isRim) {
+        float factor = Math.max(0f, Math.min(1f, intensity / 100f));
+        int base = colorRgb & 0x00FFFFFF;
+        // Pure white defaults to classic subtle ice-blue frost tint; custom colors stay faithful with luminous highlights
+        int c0 = (base == 0xFFFFFF) ? 0xFFFFFF : blendColors(base, 0xFFFFFF, 0.30f);
+        int c1 = (base == 0xFFFFFF) ? 0xC4E2FF : base;
+        int c2 = (base == 0xFFFFFF) ? 0xDCEEFF : blendColors(base, 0xFFFFFF, 0.14f);
+        float a0 = isRim ? 0.98f : 0.72f;
+        float a1 = isRim ? 0.52f : 0.36f;
+        float a2 = isRim ? 0.78f : 0.56f;
+        return new int[] {
+                withAlphaRgb(c0, Math.round(255f * a0 * factor)),
+                withAlphaRgb(c1, Math.round(255f * a1 * factor)),
+                withAlphaRgb(c2, Math.round(255f * a2 * factor))
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void applyPosterGlowToDrawer(int intensity, int colorRgb) {
+        try {
+            Class<?> drawerCls = Class.forName("bp0.PosterGlowDrawer");
+            Field bloomField = drawerCls.getDeclaredField("COLORS_BLOOM");
+            Field rimField = drawerCls.getDeclaredField("COLORS_RIM");
+            bloomField.setAccessible(true);
+            rimField.setAccessible(true);
+
+            Object bloomListObj = bloomField.get(null);
+            Object rimListObj = rimField.get(null);
+            if (!(bloomListObj instanceof List) || !(rimListObj instanceof List)) return;
+
+            Class<?> y0Cls = Class.forName("t1.y0");
+            Method packColor = y0Cls.getMethod("c", long.class);
+            Class<?> w0Cls = Class.forName("t1.w0");
+            Constructor<?> w0Ctor = w0Cls.getConstructor(long.class);
+
+            int[] bloomArgb = computePosterGlowPalette(intensity, colorRgb, false);
+            int[] rimArgb = computePosterGlowPalette(intensity, colorRgb, true);
+
+            List<Object> bloomList = (List<Object>) bloomListObj;
+            bloomList.clear();
+            for (int argb : bloomArgb) {
+                Object packed = packColor.invoke(null, Long.valueOf(argb & 0xFFFFFFFFL));
+                bloomList.add(w0Ctor.newInstance(packed));
+            }
+
+            List<Object> rimList = (List<Object>) rimListObj;
+            rimList.clear();
+            for (int argb : rimArgb) {
+                Object packed = packColor.invoke(null, Long.valueOf(argb & 0xFFFFFFFFL));
+                rimList.add(w0Ctor.newInstance(packed));
+            }
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "applyPosterGlowToDrawer failed", t);
+        }
+    }
+
+    private static String formatHexRgb(int color) {
+        return String.format(java.util.Locale.US, "#%06X", color & 0x00FFFFFF);
+    }
+
+    private static String formatPosterGlowSummary(int intensity, int color) {
+        return intensity + "%  •  " + formatHexRgb(color);
+    }
+
+    private static Integer parseHexColorSafe(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.startsWith("#")) s = s.substring(1);
+        if (s.length() == 3) {
+            char r = s.charAt(0), g = s.charAt(1), b = s.charAt(2);
+            s = "" + r + r + g + g + b + b;
+        }
+        if (s.length() == 8) {
+            s = s.substring(2); // strip alpha, keep RRGGBB
+        }
+        if (s.length() != 6) return null;
+        try {
+            return Integer.valueOf(0xFF000000 | Integer.parseInt(s, 16));
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Drawable createPosterGlowIconDrawable(final Context ctx, final int sizeDp, final int glowColor) {
+        final int px = dp(ctx, sizeDp);
+        final float d = dpf(ctx, 1f);
+        return new Drawable() {
+            private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final RectF rect = new RectF();
+            @Override public void draw(Canvas canvas) {
+                android.graphics.Rect b = getBounds();
+                float pad = 2.5f * d;
+                rect.set(b.left + pad, b.top + pad, b.right - pad, b.bottom - pad);
+                float r = 4.5f * d;
+                fillPaint.setColor(withAlphaRgb(glowColor, 0x33));
+                canvas.drawRoundRect(rect, r, r, fillPaint);
+                strokePaint.setStyle(Paint.Style.STROKE);
+                strokePaint.setStrokeWidth(3.2f * d);
+                strokePaint.setColor(withAlphaRgb(glowColor, 0x45));
+                canvas.drawRoundRect(rect, r, r, strokePaint);
+                strokePaint.setStrokeWidth(1.6f * d);
+                strokePaint.setColor(0xFF000000 | (glowColor & 0x00FFFFFF));
+                canvas.drawRoundRect(rect, r, r, strokePaint);
+            }
+            @Override public int getIntrinsicWidth() { return px; }
+            @Override public int getIntrinsicHeight() { return px; }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    private static final class SampleGlowPosterView extends View {
+        private int glowIntensity = DEFAULT_POSTER_GLOW_INTENSITY;
+        private int glowColor = DEFAULT_POSTER_GLOW_COLOR;
+        private final RectF cardRect = new RectF();
+        private final Path cardClip = new Path();
+        private final Paint bloomPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint artPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        SampleGlowPosterView(Context ctx, int intensity, int color) {
+            super(ctx);
+            this.glowIntensity = intensity;
+            this.glowColor = color;
+            bloomPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStyle(Paint.Style.STROKE);
+        }
+
+        void updateGlow(int intensity, int color) {
+            this.glowIntensity = Math.max(0, Math.min(100, intensity));
+            this.glowColor = 0xFF000000 | (color & 0x00FFFFFF);
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float d = dpf(getContext(), 1f);
+            float pad = 12f * d;
+            float radius = 18f * d;
+            cardRect.set(pad, pad, w - pad, h - pad);
+
+            int[] bloomColors = computePosterGlowPalette(glowIntensity, glowColor, false);
+            int[] rimColors = computePosterGlowPalette(glowIntensity, glowColor, true);
+
+            // Outer soft ambient halo (matches PosterGlowDrawer's frosted bloom feel)
+            if (glowIntensity > 0) {
+                float factor = glowIntensity / 100f;
+                bloomPaint.setShader(new LinearGradient(
+                        cardRect.left, cardRect.top, cardRect.right, cardRect.bottom,
+                        bloomColors, new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP
+                ));
+                bloomPaint.setStrokeWidth(9f * d);
+                bloomPaint.setAlpha(Math.round(110f * factor));
+                canvas.drawRoundRect(cardRect, radius, radius, bloomPaint);
+
+                bloomPaint.setStrokeWidth(4.5f * d);
+                bloomPaint.setAlpha(Math.round(215f * factor));
+                canvas.drawRoundRect(cardRect, radius, radius, bloomPaint);
+            }
+
+            // Clipped sample anime poster artwork
+            cardClip.reset();
+            cardClip.addRoundRect(cardRect, radius, radius, Path.Direction.CW);
+            int save = canvas.save();
+            canvas.clipPath(cardClip);
+
+            artPaint.setShader(new LinearGradient(
+                    0f, cardRect.top, 0f, cardRect.bottom,
+                    new int[] { 0xFF1A1F3C, 0xFF3E294D, 0xFFC95A2E, 0xFF101116 },
+                    new float[] { 0f, 0.42f, 0.72f, 1f },
+                    Shader.TileMode.CLAMP
+            ));
+            canvas.drawRect(cardRect, artPaint);
+
+            // Subtle glowing sun/moon disc
+            artPaint.setShader(null);
+            artPaint.setColor(0xDDFCE0A2);
+            canvas.drawCircle(cardRect.centerX() + 18f * d, cardRect.top + 48f * d, 18f * d, artPaint);
+            artPaint.setColor(0x30FFFFFF);
+            canvas.drawCircle(cardRect.centerX() + 18f * d, cardRect.top + 48f * d, 29f * d, artPaint);
+
+            // Silhouette hills
+            Path hills = new Path();
+            hills.moveTo(cardRect.left, cardRect.bottom);
+            hills.lineTo(cardRect.left, cardRect.bottom - 52f * d);
+            hills.quadTo(cardRect.centerX() - 18f * d, cardRect.bottom - 88f * d, cardRect.centerX() + 8f * d, cardRect.bottom - 56f * d);
+            hills.quadTo(cardRect.right - 22f * d, cardRect.bottom - 78f * d, cardRect.right, cardRect.bottom - 44f * d);
+            hills.lineTo(cardRect.right, cardRect.bottom);
+            hills.close();
+            artPaint.setColor(0xCC0D0E14);
+            canvas.drawPath(hills, artPaint);
+
+            // Sample card badge & title lines
+            pillPaint.setColor(0xCC12141A);
+            RectF badge = new RectF(cardRect.left + 10f * d, cardRect.top + 10f * d, cardRect.left + 50f * d, cardRect.top + 26f * d);
+            canvas.drawRoundRect(badge, 6f * d, 6f * d, pillPaint);
+            textPaint.setColor(0xFFFFFFFF);
+            textPaint.setTextSize(8.5f * d);
+            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            canvas.drawText("PREVIEW", badge.left + 6f * d, badge.bottom - 5f * d, textPaint);
+
+            textPaint.setTextSize(12f * d);
+            canvas.drawText("Sample Poster", cardRect.left + 12f * d, cardRect.bottom - 24f * d, textPaint);
+            textPaint.setColor(0xB3FFFFFF);
+            textPaint.setTextSize(9.5f * d);
+            textPaint.setTypeface(Typeface.DEFAULT);
+            canvas.drawText("Dub | Sub", cardRect.left + 12f * d, cardRect.bottom - 11f * d, textPaint);
+            canvas.restoreToCount(save);
+
+            // Crisp luminous rim border (top pass)
+            if (glowIntensity > 0) {
+                rimPaint.setShader(new LinearGradient(
+                        cardRect.left, cardRect.top, cardRect.right, cardRect.bottom,
+                        rimColors, new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP
+                ));
+                rimPaint.setStrokeWidth(1.6f * d);
+                rimPaint.setAlpha(255);
+                canvas.drawRoundRect(cardRect, radius, radius, rimPaint);
+            }
+        }
+    }
+
+    private static void showPosterGlowDialog(final Object fragmentObj, final Context ctx, final Object prefObj) {
+        showPosterGlowDialog(fragmentObj, ctx, prefObj, null, null);
+    }
+
+    private static void showPosterGlowDialog(
+            final Object fragmentObj,
+            final Context ctx,
+            final Object prefObj,
+            final TextView liveSummaryTv,
+            final ImageView liveIconIv
+    ) {
+        try {
+            final float d = dpf(ctx, 1f);
+            final int[] stateIntensity = new int[] { getPosterGlowIntensity(ctx) };
+            final int[] stateColor = new int[] { getPosterGlowColor(ctx) };
+            final boolean[] suppressTextWatch = new boolean[] { false };
+
+            final android.app.Dialog dialog = new android.app.Dialog(ctx);
+            dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            }
+
+            LinearLayout card = new LinearLayout(ctx);
+            card.setOrientation(LinearLayout.VERTICAL);
+            int pad = dp(ctx, 20f);
+            card.setPadding(pad, dp(ctx, 18f), pad, dp(ctx, 14f));
+            GradientDrawable cardBg = new GradientDrawable();
+            cardBg.setCornerRadius(22f * d);
+            cardBg.setColor(0xF212141A);
+            cardBg.setStroke(Math.max(1, dp(ctx, 1f)), 0x42FFFFFF);
+            card.setBackground(cardBg);
+
+            // Title & subtitle
+            TextView titleTv = new TextView(ctx);
+            titleTv.setText("Poster Border Glow");
+            titleTv.setTextColor(0xFFFFFFFF);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+            titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+            card.addView(titleTv);
+
+            TextView subTv = new TextView(ctx);
+            subTv.setText("Adjust glow intensity and border hex color");
+            subTv.setTextColor(0xA6FFFFFF);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = dp(ctx, 2f);
+            subLp.bottomMargin = dp(ctx, 10f);
+            card.addView(subTv, subLp);
+
+            // Sample Glow Poster live preview
+            final SampleGlowPosterView preview = new SampleGlowPosterView(ctx, stateIntensity[0], stateColor[0]);
+            LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(dp(ctx, 146f), dp(ctx, 204f));
+            prevLp.gravity = Gravity.CENTER_HORIZONTAL;
+            prevLp.bottomMargin = dp(ctx, 10f);
+            card.addView(preview, prevLp);
+
+            // Intensity header row
+            LinearLayout intRow = new LinearLayout(ctx);
+            intRow.setOrientation(LinearLayout.HORIZONTAL);
+            intRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView intLabel = new TextView(ctx);
+            intLabel.setText("Glow Intensity");
+            intLabel.setTextColor(0xE6FFFFFF);
+            intLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            intLabel.setTypeface(Typeface.DEFAULT_BOLD);
+            intRow.addView(intLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            final TextView intValueTv = new TextView(ctx);
+            intValueTv.setText(stateIntensity[0] + "%");
+            intValueTv.setTextColor(BRAND_ORANGE);
+            intValueTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            intValueTv.setTypeface(Typeface.DEFAULT_BOLD);
+            intRow.addView(intValueTv);
+            card.addView(intRow);
+
+            // Intensity SeekBar (0-100)
+            final SeekBar seekBar = new SeekBar(ctx);
+            seekBar.setMax(100);
+            seekBar.setProgress(stateIntensity[0]);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                seekBar.setProgressTintList(ColorStateList.valueOf(BRAND_ORANGE));
+                seekBar.setThumbTintList(ColorStateList.valueOf(BRAND_ORANGE));
+            }
+            LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sbLp.topMargin = dp(ctx, 4f);
+            sbLp.bottomMargin = dp(ctx, 12f);
+            card.addView(seekBar, sbLp);
+
+            // Hex Color label
+            TextView hexLabel = new TextView(ctx);
+            hexLabel.setText("Border Color (Hex)");
+            hexLabel.setTextColor(0xE6FFFFFF);
+            hexLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            hexLabel.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams hlLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hlLp.bottomMargin = dp(ctx, 6f);
+            card.addView(hexLabel, hlLp);
+
+            // Color swatch + Hex EditText row
+            LinearLayout hexRow = new LinearLayout(ctx);
+            hexRow.setOrientation(LinearLayout.HORIZONTAL);
+            hexRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            final View swatchView = new View(ctx);
+            final GradientDrawable swatchBg = new GradientDrawable();
+            swatchBg.setCornerRadius(10f * d);
+            swatchBg.setColor(stateColor[0]);
+            swatchBg.setStroke(Math.max(1, dp(ctx, 1f)), 0x66FFFFFF);
+            swatchView.setBackground(swatchBg);
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(ctx, 38f), dp(ctx, 38f));
+            swLp.rightMargin = dp(ctx, 10f);
+            hexRow.addView(swatchView, swLp);
+
+            final EditText hexInput = new EditText(ctx);
+            hexInput.setSingleLine(true);
+            hexInput.setFilters(new InputFilter[] { new InputFilter.LengthFilter(9) });
+            hexInput.setText(formatHexRgb(stateColor[0]));
+            hexInput.setHint("#FFFFFF");
+            hexInput.setHintTextColor(0x66FFFFFF);
+            hexInput.setTextColor(0xFFFFFFFF);
+            hexInput.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            hexInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            hexInput.setPadding(dp(ctx, 12f), dp(ctx, 8f), dp(ctx, 12f), dp(ctx, 8f));
+            GradientDrawable inputBg = new GradientDrawable();
+            inputBg.setCornerRadius(10f * d);
+            inputBg.setColor(0xFF1B1E28);
+            inputBg.setStroke(Math.max(1, dp(ctx, 1f)), 0x38FFFFFF);
+            hexInput.setBackground(inputBg);
+            hexRow.addView(hexInput, new LinearLayout.LayoutParams(0, dp(ctx, 38f), 1f));
+            card.addView(hexRow);
+
+            final TextView hexErrorTv = new TextView(ctx);
+            hexErrorTv.setText("Enter a valid hex color (e.g. #F47521 or #00E5FF)");
+            hexErrorTv.setTextColor(0xFFFF6B6B);
+            hexErrorTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            hexErrorTv.setVisibility(View.GONE);
+            LinearLayout.LayoutParams errLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            errLp.topMargin = dp(ctx, 4f);
+            card.addView(hexErrorTv, errLp);
+
+            // Quick color preset swatches
+            final int[] presets = new int[] {
+                    0xFFFFFFFF, 0xFFF47521, 0xFF00E5FF, 0xFFFF3D7F, 0xFFA855F7, 0xFFFFD54F
+            };
+            LinearLayout presetRow = new LinearLayout(ctx);
+            presetRow.setOrientation(LinearLayout.HORIZONTAL);
+            presetRow.setGravity(Gravity.CENTER_HORIZONTAL);
+            LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            prLp.topMargin = dp(ctx, 12f);
+            prLp.bottomMargin = dp(ctx, 14f);
+
+            final View[] presetViews = new View[presets.length];
+            final Runnable refreshPresetRings = new Runnable() {
+                @Override
+                public void run() {
+                    for (int i = 0; i < presets.length; i++) {
+                        boolean selected = ((presets[i] & 0x00FFFFFF) == (stateColor[0] & 0x00FFFFFF));
+                        GradientDrawable dot = new GradientDrawable();
+                        dot.setShape(GradientDrawable.OVAL);
+                        dot.setColor(presets[i]);
+                        dot.setStroke(dp(ctx, selected ? 2.5f : 1f), selected ? BRAND_ORANGE : 0x55FFFFFF);
+                        presetViews[i].setBackground(dot);
+                    }
+                }
+            };
+
+            for (int i = 0; i < presets.length; i++) {
+                final int presetColor = presets[i];
+                View dot = new View(ctx);
+                presetViews[i] = dot;
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(ctx, 30f), dp(ctx, 30f));
+                if (i > 0) dlp.leftMargin = dp(ctx, 10f);
+                dot.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        stateColor[0] = presetColor;
+                        swatchBg.setColor(presetColor);
+                        hexErrorTv.setVisibility(View.GONE);
+                        suppressTextWatch[0] = true;
+                        hexInput.setText(formatHexRgb(presetColor));
+                        hexInput.setSelection(hexInput.getText().length());
+                        suppressTextWatch[0] = false;
+                        preview.updateGlow(stateIntensity[0], stateColor[0]);
+                        refreshPresetRings.run();
+                    }
+                });
+                presetRow.addView(dot, dlp);
+            }
+            refreshPresetRings.run();
+            card.addView(presetRow, prLp);
+
+            // Live listeners
+            seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                    stateIntensity[0] = progress;
+                    intValueTv.setText(progress + "%");
+                    preview.updateGlow(progress, stateColor[0]);
+                }
+                @Override public void onStartTrackingTouch(SeekBar sb) {}
+                @Override public void onStopTrackingTouch(SeekBar sb) {}
+            });
+
+            hexInput.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                @Override
+                public void afterTextChanged(Editable s) {
+                    if (suppressTextWatch[0]) return;
+                    Integer parsed = parseHexColorSafe(s != null ? s.toString() : null);
+                    if (parsed != null) {
+                        stateColor[0] = parsed.intValue();
+                        swatchBg.setColor(stateColor[0]);
+                        hexErrorTv.setVisibility(View.GONE);
+                        preview.updateGlow(stateIntensity[0], stateColor[0]);
+                        refreshPresetRings.run();
+                    } else {
+                        hexErrorTv.setVisibility(View.VISIBLE);
+                    }
+                }
+            });
+
+            // Action buttons row
+            LinearLayout btnRow = new LinearLayout(ctx);
+            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            btnRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView resetBtn = new TextView(ctx);
+            resetBtn.setText("Reset");
+            resetBtn.setTextColor(0xB3FFFFFF);
+            resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            resetBtn.setPadding(dp(ctx, 10f), dp(ctx, 8f), dp(ctx, 10f), dp(ctx, 8f));
+            resetBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    stateIntensity[0] = DEFAULT_POSTER_GLOW_INTENSITY;
+                    stateColor[0] = DEFAULT_POSTER_GLOW_COLOR;
+                    seekBar.setProgress(DEFAULT_POSTER_GLOW_INTENSITY);
+                    intValueTv.setText(DEFAULT_POSTER_GLOW_INTENSITY + "%");
+                    swatchBg.setColor(DEFAULT_POSTER_GLOW_COLOR);
+                    hexErrorTv.setVisibility(View.GONE);
+                    suppressTextWatch[0] = true;
+                    hexInput.setText(formatHexRgb(DEFAULT_POSTER_GLOW_COLOR));
+                    hexInput.setSelection(hexInput.getText().length());
+                    suppressTextWatch[0] = false;
+                    preview.updateGlow(stateIntensity[0], stateColor[0]);
+                    refreshPresetRings.run();
+                }
+            });
+            btnRow.addView(resetBtn);
+
+            View spacer = new View(ctx);
+            btnRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+            TextView cancelBtn = new TextView(ctx);
+            cancelBtn.setText("Cancel");
+            cancelBtn.setTextColor(0xCCFFFFFF);
+            cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            cancelBtn.setPadding(dp(ctx, 14f), dp(ctx, 8f), dp(ctx, 14f), dp(ctx, 8f));
+            cancelBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { dialog.dismiss(); }
+            });
+            btnRow.addView(cancelBtn);
+
+            TextView applyBtn = new TextView(ctx);
+            applyBtn.setText("Apply");
+            applyBtn.setTextColor(0xFF0B0C10);
+            applyBtn.setTypeface(Typeface.DEFAULT_BOLD);
+            applyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            applyBtn.setPadding(dp(ctx, 18f), dp(ctx, 8f), dp(ctx, 18f), dp(ctx, 8f));
+            GradientDrawable applyBg = new GradientDrawable();
+            applyBg.setCornerRadius(16f * d);
+            applyBg.setColor(BRAND_ORANGE);
+            applyBtn.setBackground(applyBg);
+            LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            apLp.leftMargin = dp(ctx, 6f);
+            applyBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Integer parsed = parseHexColorSafe(hexInput.getText().toString());
+                    if (parsed == null) {
+                        hexErrorTv.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    stateColor[0] = parsed.intValue();
+                    setPosterGlowConfig(ctx, stateIntensity[0], stateColor[0]);
+                    String summary = formatPosterGlowSummary(stateIntensity[0], stateColor[0]);
+                    Drawable updatedIcon = null;
+                    try {
+                        updatedIcon = createPosterGlowIconDrawable(ctx, 24, stateColor[0]);
+                    } catch (Throwable ignored) {}
+                    if (liveSummaryTv != null) {
+                        liveSummaryTv.setText(summary);
+                    }
+                    if (liveIconIv != null && updatedIcon != null) {
+                        liveIconIv.setImageDrawable(updatedIcon);
+                    }
+                    if (prefObj != null) {
+                        try {
+                            setFieldValue(prefObj, "i", summary);
+                            if (updatedIcon != null) {
+                                setFieldValue(prefObj, "k", updatedIcon);
+                            }
+                            try {
+                                prefObj.getClass().getMethod("j").invoke(prefObj);
+                            } catch (Throwable ignoredJ) {
+                                try {
+                                    Method notify = prefObj.getClass().getDeclaredMethod("g");
+                                    notify.setAccessible(true);
+                                    notify.invoke(prefObj);
+                                } catch (Throwable ignoredG) {}
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    Toast.makeText(
+                            ctx,
+                            "Poster Glow: " + summary,
+                            Toast.LENGTH_SHORT
+                    ).show();
+                    dialog.dismiss();
+                    Object maybeAct = invokeZeroArg(fragmentObj, "getActivity");
+                    Activity act = (maybeAct instanceof Activity) ? (Activity) maybeAct : findActivity(ctx);
+                    if (act != null && act.getWindow() != null && act.getWindow().getDecorView() != null) {
+                        act.getWindow().getDecorView().postInvalidate();
+                    }
+                }
+            });
+            btnRow.addView(applyBtn, apLp);
+            card.addView(btnRow);
+
+            dialog.setContentView(card);
+            if (dialog.getWindow() != null) {
+                int maxW = Math.min(dp(ctx, 340f), ctx.getResources().getDisplayMetrics().widthPixels - dp(ctx, 36f));
+                dialog.getWindow().setLayout(maxW, ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            dialog.show();
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "showPosterGlowDialog failed", t);
+        }
     }
 
     private static Object[] findGroupAndPrefByTitle(Object group, String targetTitle) {
@@ -2017,8 +3067,18 @@ public class LiquidGlassNavBarHelper {
         private float animatedCapsuleCenterX = -1f;
         private float animatedCapsuleWidth = -1f;
         private float capsuleGlowBoost = 0f;
+        private float capsuleLift = 0f;          // 0 = resting inside bar, 1 = fully inflated & lifted above/below
+        private float capsuleStretchX = 0f;      // velocity-driven horizontal elongation (px)
+        private boolean isDraggingCapsule = false;
+        private int dragHoveredTab = -1;
+        private int settlingTargetTab = -1;
         private boolean capsuleAnimating = false;
         private ValueAnimator capsuleAnimator;
+        private ValueAnimator liftAnimator;
+        private WeakReference<FloatingLensOverlayView> lensOverlayRef = null;
+        private final RectF liveLensRect = new RectF();
+        private final int[] tmpDockLoc = new int[2];
+        private final int[] tmpOverlayLoc = new int[2];
 
         private boolean backdropDirty = true;
         private boolean selfAnimationFrame = false;
@@ -2185,44 +3245,62 @@ public class LiquidGlassNavBarHelper {
             float[] toBounds = computeTabSlotBounds(newVisualIndex);
             if (fromBounds == null || toBounds == null) {
                 animatedCapsuleCenterX = -1f;
+                hideLensOverlay();
                 invalidate();
                 return;
             }
 
             final float startCx = (animatedCapsuleCenterX > 0f) ? animatedCapsuleCenterX : fromBounds[0];
             final float startW = (animatedCapsuleWidth > 0f) ? animatedCapsuleWidth : fromBounds[1];
+            final float startLift = capsuleLift;
+            final float startStretch = capsuleStretchX;
             final float endCx = toBounds[0];
             final float endW = toBounds[1];
 
             if (capsuleAnimator != null) {
                 capsuleAnimator.cancel();
             }
-            if (Math.abs(startCx - endCx) < 1.0f) {
+            if (liftAnimator != null) {
+                liftAnimator.cancel();
+            }
+            if (Math.abs(startCx - endCx) < 1.0f && startLift < 0.01f) {
                 animatedCapsuleCenterX = endCx;
                 animatedCapsuleWidth = endW;
                 capsuleGlowBoost = 0f;
+                capsuleLift = 0f;
+                capsuleStretchX = 0f;
                 capsuleAnimating = false;
+                settlingTargetTab = -1;
+                hideLensOverlay();
                 postInvalidateOnAnimation();
                 return;
             }
 
             final float distancePx = Math.abs(endCx - startCx);
-            final float maxStretch = Math.min(dpf(getContext(), 28f), distancePx * 0.22f);
+            final float maxStretch = Math.min(dpf(getContext(), 32f), distancePx * 0.28f);
+            final float peakLift = (distancePx > 1f) ? Math.min(0.88f, Math.max(0.55f, distancePx / dpf(getContext(), 180f))) : startLift;
+            settlingTargetTab = newVisualIndex;
             capsuleAnimating = true;
 
             capsuleAnimator = ValueAnimator.ofFloat(0f, 1f);
-            capsuleAnimator.setDuration(380L);
-            capsuleAnimator.setInterpolator(new PathInterpolator(0.22f, 1.0f, 0.36f, 1.0f));
+            capsuleAnimator.setDuration(430L);
+            // Smooth spring-like ease-out with delicate elastic overshoot
+            capsuleAnimator.setInterpolator(new PathInterpolator(0.20f, 1.06f, 0.30f, 1.0f));
             capsuleAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator anim) {
-                    float t = (Float) anim.getAnimatedValue();
-                    float baseW = startW + (endW - startW) * t;
-                    float arc = (float) Math.sin(Math.PI * Math.min(1f, Math.max(0f, t)));
-                    animatedCapsuleCenterX = startCx + (endCx - startCx) * t;
-                    animatedCapsuleWidth = baseW + arc * maxStretch;
-                    capsuleGlowBoost = arc;
+                    float rawFraction = anim.getAnimatedFraction();
+                    float eased = (Float) anim.getAnimatedValue();
+                    float clampedT = Math.min(1f, Math.max(0f, rawFraction));
+                    float arc = (float) Math.sin(Math.PI * clampedT);
+                    float baseW = startW + (endW - startW) * clampedT;
+                    animatedCapsuleCenterX = startCx + (endCx - startCx) * eased;
+                    animatedCapsuleWidth = baseW;
+                    capsuleStretchX = startStretch * (1f - clampedT) + arc * maxStretch;
+                    capsuleLift = startLift * (1f - clampedT) + arc * peakLift;
+                    capsuleGlowBoost = Math.max(arc, capsuleLift);
                     selfAnimationFrame = true;
+                    syncLensOverlay();
                     postInvalidateOnAnimation();
                 }
             });
@@ -2231,20 +3309,360 @@ public class LiquidGlassNavBarHelper {
                 public void onAnimationEnd(Animator animation) {
                     capsuleAnimating = false;
                     selfAnimationFrame = false;
+                    settlingTargetTab = -1;
                     animatedCapsuleCenterX = endCx;
                     animatedCapsuleWidth = endW;
                     capsuleGlowBoost = 0f;
+                    capsuleLift = 0f;
+                    capsuleStretchX = 0f;
                     backdropDirty = true;
+                    hideLensOverlay();
                     postInvalidateOnAnimation();
                 }
 
                 @Override
                 public void onAnimationCancel(Animator animation) {
                     capsuleAnimating = false;
+                    settlingTargetTab = -1;
                     capsuleGlowBoost = 0f;
                 }
             });
             capsuleAnimator.start();
+        }
+
+        boolean isDraggingOrSettlingTo(int targetTab) {
+            return isDraggingCapsule || settlingTargetTab == targetTab;
+        }
+
+        private int getCurrentTabCount() {
+            if (hostsViewTabs && boundBottomBar != null) {
+                return Math.max(1, collectVisibleTabItems(boundBottomBar).size());
+            }
+            return Math.max(1, composeTabCount);
+        }
+
+        private int findNearestTabIndex(float localX) {
+            int count = getCurrentTabCount();
+            int bestIdx = 0;
+            float bestDist = Float.MAX_VALUE;
+            for (int i = 0; i < count; i++) {
+                float[] b = computeTabSlotBounds(i);
+                if (b == null) continue;
+                float d = Math.abs(localX - b[0]);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
+        }
+
+        private float applyRubberBand(float x, float minX, float maxX, float maxOver) {
+            if (x < minX) {
+                float over = minX - x;
+                return minX - maxOver * (float) Math.tanh(over / (maxOver * 2.1f));
+            }
+            if (x > maxX) {
+                float over = x - maxX;
+                return maxX + maxOver * (float) Math.tanh(over / (maxOver * 2.1f));
+            }
+            return x;
+        }
+
+        private void animateLiftTo(final float targetLift, long durationMs) {
+            if (liftAnimator != null) {
+                liftAnimator.cancel();
+            }
+            final float startLift = capsuleLift;
+            if (Math.abs(targetLift - startLift) < 0.005f) {
+                capsuleLift = targetLift;
+                if (targetLift <= 0.005f && !capsuleAnimating && !isDraggingCapsule) {
+                    hideLensOverlay();
+                } else {
+                    syncLensOverlay();
+                }
+                postInvalidateOnAnimation();
+                return;
+            }
+            liftAnimator = ValueAnimator.ofFloat(startLift, targetLift);
+            liftAnimator.setDuration(durationMs);
+            liftAnimator.setInterpolator(new PathInterpolator(0.22f, 1.0f, 0.36f, 1.0f));
+            liftAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(ValueAnimator anim) {
+                    capsuleLift = (Float) anim.getAnimatedValue();
+                    capsuleGlowBoost = Math.max(capsuleGlowBoost, capsuleLift * 0.8f);
+                    syncLensOverlay();
+                    postInvalidateOnAnimation();
+                }
+            });
+            liftAnimator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (capsuleLift <= 0.005f && !capsuleAnimating && !isDraggingCapsule) {
+                        capsuleGlowBoost = 0f;
+                        hideLensOverlay();
+                    }
+                }
+            });
+            liftAnimator.start();
+        }
+
+        void onTouchPressDown(float localX) {
+            if (capsuleAnimating) return;
+            float[] cur = computeTabSlotBounds(selectedVisualIndex);
+            if (cur != null) {
+                animatedCapsuleCenterX = cur[0];
+                animatedCapsuleWidth = cur[1];
+            }
+            animateLiftTo(0.24f, 140L);
+        }
+
+        void onTouchPressUp() {
+            if (isDraggingCapsule || capsuleAnimating) return;
+            animateLiftTo(0f, 180L);
+        }
+
+        void onDragStart(float localX) {
+            if (capsuleAnimator != null) {
+                capsuleAnimator.cancel();
+            }
+            isDraggingCapsule = true;
+            settlingTargetTab = -1;
+            dragHoveredTab = selectedVisualIndex;
+            float[] cur = computeTabSlotBounds(selectedVisualIndex);
+            if (cur != null) {
+                if (animatedCapsuleCenterX < 0f) animatedCapsuleCenterX = cur[0];
+                if (animatedCapsuleWidth <= 0f) animatedCapsuleWidth = cur[1];
+            }
+            animateLiftTo(1.0f, 150L);
+            syncLensOverlay();
+            postInvalidateOnAnimation();
+        }
+
+        void onDragMove(float localX, float velocityX) {
+            if (!isDraggingCapsule) return;
+            int count = getCurrentTabCount();
+            float[] first = computeTabSlotBounds(0);
+            float[] last = computeTabSlotBounds(count - 1);
+            if (first == null || last == null) return;
+
+            float maxOver = dpf(getContext(), 20f);
+            float targetCx = applyRubberBand(localX, first[0], last[0], maxOver);
+            // Smooth liquid follow toward finger position
+            if (animatedCapsuleCenterX < 0f) {
+                animatedCapsuleCenterX = targetCx;
+            } else {
+                animatedCapsuleCenterX += (targetCx - animatedCapsuleCenterX) * 0.58f;
+            }
+
+            float targetW = first[1];
+            int hovered = findNearestTabIndex(animatedCapsuleCenterX);
+            float[] hb = computeTabSlotBounds(hovered);
+            if (hb != null) targetW = hb[1];
+            animatedCapsuleWidth += (targetW - animatedCapsuleWidth) * 0.35f;
+
+            // Velocity-driven elastic stretch (like the reference video)
+            float normSpeed = Math.min(1f, Math.abs(velocityX) / dpf(getContext(), 1600f));
+            float targetStretch = normSpeed * dpf(getContext(), 28f);
+            capsuleStretchX += (targetStretch - capsuleStretchX) * 0.30f;
+            capsuleGlowBoost = Math.max(0.75f, Math.min(1.0f, 0.75f + normSpeed * 0.25f));
+
+            if (hovered != dragHoveredTab) {
+                dragHoveredTab = hovered;
+                try {
+                    performHapticFeedback(Build.VERSION.SDK_INT >= 27
+                            ? HapticFeedbackConstants.CLOCK_TICK
+                            : HapticFeedbackConstants.KEYBOARD_TAP);
+                } catch (Throwable ignored) {}
+            }
+
+            selfAnimationFrame = true;
+            syncLensOverlay();
+            postInvalidateOnAnimation();
+        }
+
+        int computeTargetTabOnRelease(float localX, float velocityX) {
+            int count = getCurrentTabCount();
+            float cx = (animatedCapsuleCenterX > 0f) ? animatedCapsuleCenterX : localX;
+            int nearest = findNearestTabIndex(cx);
+            float flingThreshold = dpf(getContext(), 420f);
+            if (Math.abs(velocityX) > flingThreshold) {
+                if (velocityX > 0f && nearest < count - 1) {
+                    return nearest + 1;
+                } else if (velocityX < 0f && nearest > 0) {
+                    return nearest - 1;
+                }
+            }
+            return Math.max(0, Math.min(count - 1, nearest));
+        }
+
+        void onDragEnd(int targetTab) {
+            isDraggingCapsule = false;
+            dragHoveredTab = -1;
+            int oldSelected = selectedVisualIndex;
+            selectedVisualIndex = targetTab;
+            if (hostsViewTabs) {
+                sLastSelectedVisualIndex = targetTab;
+            } else {
+                sComposeLastSelectedIndex = targetTab;
+            }
+            float[] toBounds = computeTabSlotBounds(targetTab);
+            if (toBounds == null) {
+                capsuleLift = 0f;
+                capsuleStretchX = 0f;
+                capsuleGlowBoost = 0f;
+                hideLensOverlay();
+                postInvalidateOnAnimation();
+                return;
+            }
+
+            final float startCx = (animatedCapsuleCenterX > 0f) ? animatedCapsuleCenterX : toBounds[0];
+            final float startW = (animatedCapsuleWidth > 0f) ? animatedCapsuleWidth : toBounds[1];
+            final float startLift = capsuleLift;
+            final float startStretch = capsuleStretchX;
+            final float endCx = toBounds[0];
+            final float endW = toBounds[1];
+
+            if (capsuleAnimator != null) capsuleAnimator.cancel();
+            if (liftAnimator != null) liftAnimator.cancel();
+
+            settlingTargetTab = targetTab;
+            capsuleAnimating = true;
+            capsuleAnimator = ValueAnimator.ofFloat(0f, 1f);
+            capsuleAnimator.setDuration(oldSelected == targetTab ? 300L : 360L);
+            // Smooth liquid bounce settle into the target slot
+            capsuleAnimator.setInterpolator(new PathInterpolator(0.18f, 1.12f, 0.30f, 1.0f));
+            capsuleAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(ValueAnimator anim) {
+                    float raw = Math.min(1f, Math.max(0f, anim.getAnimatedFraction()));
+                    float eased = (Float) anim.getAnimatedValue();
+                    float decay = 1f - raw;
+                    animatedCapsuleCenterX = startCx + (endCx - startCx) * eased;
+                    animatedCapsuleWidth = startW + (endW - startW) * raw;
+                    capsuleStretchX = startStretch * decay * decay;
+                    capsuleLift = startLift * decay * decay;
+                    capsuleGlowBoost = capsuleLift;
+                    selfAnimationFrame = true;
+                    syncLensOverlay();
+                    postInvalidateOnAnimation();
+                }
+            });
+            capsuleAnimator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    capsuleAnimating = false;
+                    selfAnimationFrame = false;
+                    settlingTargetTab = -1;
+                    animatedCapsuleCenterX = endCx;
+                    animatedCapsuleWidth = endW;
+                    capsuleLift = 0f;
+                    capsuleStretchX = 0f;
+                    capsuleGlowBoost = 0f;
+                    backdropDirty = true;
+                    hideLensOverlay();
+                    postInvalidateOnAnimation();
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    capsuleAnimating = false;
+                    settlingTargetTab = -1;
+                }
+            });
+            capsuleAnimator.start();
+        }
+
+        private FloatingLensOverlayView ensureLensOverlay() {
+            FloatingLensOverlayView existing = lensOverlayRef != null ? lensOverlayRef.get() : null;
+            if (existing != null && existing.getParent() != null) {
+                return existing;
+            }
+            Activity act = findActivityFromContext(getContext());
+            if (act == null) return null;
+            View content = act.findViewById(android.R.id.content);
+            if (!(content instanceof FrameLayout)) return null;
+            FrameLayout root = (FrameLayout) content;
+            FloatingLensOverlayView overlay = new FloatingLensOverlayView(getContext());
+            overlay.setClickable(false);
+            overlay.setFocusable(false);
+            overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            overlay.setVisibility(View.GONE);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+            );
+            root.addView(overlay, lp);
+            lensOverlayRef = new WeakReference<FloatingLensOverlayView>(overlay);
+            return overlay;
+        }
+
+        private void computeLiveCapsuleRect(RectF outRect, int w, int h) {
+            if (animatedCapsuleCenterX < 0f || animatedCapsuleWidth <= 0f) {
+                float[] bounds = computeTabSlotBounds(selectedVisualIndex);
+                if (bounds == null) return;
+                animatedCapsuleCenterX = bounds[0];
+                animatedCapsuleWidth = bounds[1];
+            }
+            float lift = Math.max(0f, Math.min(1.0f, capsuleLift));
+            float restVPad = dpf(getContext(), 4.0f);
+            // Sleek horizontal glass capsule lift (protrudes slightly above/below bar rim without turning into a giant circle)
+            float expandY = dpf(getContext(), 5.0f) * lift;
+            float top = restVPad - expandY;
+            float bottom = h - restVPad + expandY;
+            float pillH = Math.max(dpf(getContext(), 32f), bottom - top);
+
+            float widthGrow = animatedCapsuleWidth * (0.12f * lift) + Math.min(dpf(getContext(), 18f), capsuleStretchX);
+            // Always preserve horizontal capsule proportions (wider than tall, even on 6-tab bars!)
+            float minPillW = (lift > 0.05f) ? (pillH * 1.18f) : animatedCapsuleWidth;
+            float pillW = Math.max(minPillW, animatedCapsuleWidth + widthGrow);
+            float halfW = pillW * 0.5f;
+
+            float left = animatedCapsuleCenterX - halfW;
+            float right = animatedCapsuleCenterX + halfW;
+            if (lift < 0.02f && !isDraggingCapsule) {
+                left = Math.max(dpf(getContext(), 5f), left);
+                right = Math.min(w - dpf(getContext(), 5f), right);
+            }
+            outRect.set(left, top, right, bottom);
+        }
+
+        private void syncLensOverlay() {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            if (capsuleLift <= 0.01f && !isDraggingCapsule && !capsuleAnimating) {
+                hideLensOverlay();
+                return;
+            }
+            FloatingLensOverlayView overlay = ensureLensOverlay();
+            if (overlay == null) return;
+            computeLiveCapsuleRect(liveLensRect, w, h);
+            getLocationInWindow(tmpDockLoc);
+            overlay.getLocationInWindow(tmpOverlayLoc);
+            float ox = tmpDockLoc[0] - tmpOverlayLoc[0];
+            float oy = tmpDockLoc[1] - tmpOverlayLoc[1];
+            overlay.updateLens(
+                    liveLensRect.left + ox,
+                    liveLensRect.top + oy,
+                    liveLensRect.right + ox,
+                    liveLensRect.bottom + oy,
+                    capsuleLift,
+                    capsuleGlowBoost
+            );
+            if (overlay.getVisibility() != View.VISIBLE) {
+                overlay.setVisibility(View.VISIBLE);
+                overlay.bringToFront();
+            }
+            overlay.invalidate();
+        }
+
+        private void hideLensOverlay() {
+            FloatingLensOverlayView overlay = lensOverlayRef != null ? lensOverlayRef.get() : null;
+            if (overlay != null) {
+                overlay.setVisibility(View.GONE);
+            }
         }
 
         public void scheduleSettleCaptures() {
@@ -2275,6 +3693,7 @@ public class LiquidGlassNavBarHelper {
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             attachListeners();
+            installSwipeWindowCallback(findActivityFromContext(getContext()), this);
             scheduleSettleCaptures();
         }
 
@@ -2284,6 +3703,14 @@ public class LiquidGlassNavBarHelper {
             if (capsuleAnimator != null) {
                 capsuleAnimator.cancel();
             }
+            if (liftAnimator != null) {
+                liftAnimator.cancel();
+            }
+            FloatingLensOverlayView overlay = lensOverlayRef != null ? lensOverlayRef.get() : null;
+            if (overlay != null && overlay.getParent() instanceof ViewGroup) {
+                ((ViewGroup) overlay.getParent()).removeView(overlay);
+            }
+            lensOverlayRef = null;
             super.onDetachedFromWindow();
         }
 
@@ -2360,10 +3787,11 @@ public class LiquidGlassNavBarHelper {
                     Shader.TileMode.CLAMP
             ));
 
-            // Subtle translucent outer rim
+            // Crisp glossy silver-white outer rim (visible consistently across all tabs including Home)
+            rimOuterPaint.setStrokeWidth(dpf(getContext(), 1.35f));
             rimOuterPaint.setShader(new LinearGradient(
                     0f, 0f, w * 0.45f, h,
-                    new int[] { 0x56FFFFFF, 0x1AFFFFFF, 0x36FFFFFF },
+                    new int[] { 0x7AFFFFFF, 0x2EFFFFFF, 0x52FFFFFF },
                     new float[] { 0f, 0.5f, 1f },
                     Shader.TileMode.CLAMP
             ));
@@ -2641,8 +4069,8 @@ public class LiquidGlassNavBarHelper {
 
             canvas.restoreToCount(glassSave);
 
-            // 5. Crisp glossy silver-white outer border (unclipped stroke along pill contour)
-            float strokeHalf = dpf(getContext(), 0.6f);
+            // 5. Crisp glossy silver-white outer border (inset safely inside outline clip)
+            float strokeHalf = dpf(getContext(), 0.75f);
             RectF borderBounds = new RectF(strokeHalf, strokeHalf, w - strokeHalf, h - strokeHalf);
             canvas.drawRoundRect(borderBounds, r - strokeHalf, r - strokeHalf, rimOuterPaint);
 
@@ -2651,33 +4079,157 @@ public class LiquidGlassNavBarHelper {
         }
 
         private void drawSelectedCapsule(Canvas canvas, int w, int h) {
-            if (animatedCapsuleCenterX < 0f || animatedCapsuleWidth <= 0f || capsuleAnimator == null || !capsuleAnimator.isRunning()) {
+            if (!isDraggingCapsule && (animatedCapsuleCenterX < 0f || animatedCapsuleWidth <= 0f || capsuleAnimator == null || !capsuleAnimator.isRunning())) {
                 float[] bounds = computeTabSlotBounds(selectedVisualIndex);
                 if (bounds == null) return;
                 animatedCapsuleCenterX = bounds[0];
                 animatedCapsuleWidth = bounds[1];
             }
 
+            // While lifted/dragging, FloatingLensOverlayView draws the full unclipped capsule across tabs;
+            // smoothly fade the in-dock resting capsule out so there is zero double-pill ghosting.
+            float liftFade = Math.max(0.0f, 1f - capsuleLift * 1.1f);
+            if (liftFade <= 0.01f) return;
+            computeLiveCapsuleRect(capsuleRect, w, h);
+            // Clamp backing vertically inside dock glass clip
             float vPad = dpf(getContext(), 4.5f);
-            float capHalfW = animatedCapsuleWidth * 0.5f;
-            float left = Math.max(dpf(getContext(), 5f), animatedCapsuleCenterX - capHalfW);
-            float right = Math.min(w - dpf(getContext(), 5f), animatedCapsuleCenterX + capHalfW);
-            capsuleRect.set(left, vPad, right, h - vPad);
+            float capLeft = Math.max(dpf(getContext(), 5f), capsuleRect.left);
+            float capRight = Math.min(w - dpf(getContext(), 5f), capsuleRect.right);
+            capsuleRect.set(capLeft, vPad, capRight, h - vPad);
             float capR = capsuleRect.height() * 0.5f;
 
             // Subtle depth shadow behind capsule
             int cSave = canvas.save();
             canvas.translate(0f, dpf(getContext(), 1.5f));
+            capsuleShadowPaint.setAlpha(Math.round(0x38 * liftFade));
             canvas.drawRoundRect(capsuleRect, capR, capR, capsuleShadowPaint);
             canvas.restoreToCount(cSave);
 
             // Translucent brighter glass body + inner top caustic glow + glossy rim (shimmers mid-glide)
             int extraGlow = Math.round(capsuleGlowBoost * 50f);
-            capsuleGlowPaint.setAlpha(Math.min(255, 200 + extraGlow));
-            capsuleFillPaint.setAlpha(Math.min(255, 225 + Math.round(capsuleGlowBoost * 30f)));
+            capsuleGlowPaint.setAlpha(Math.round(Math.min(255, 200 + extraGlow) * liftFade));
+            capsuleFillPaint.setAlpha(Math.round(Math.min(255, 225 + Math.round(capsuleGlowBoost * 30f)) * liftFade));
+            capsuleBorderPaint.setAlpha(Math.round(255f * liftFade));
             canvas.drawRoundRect(capsuleRect, capR, capR, capsuleFillPaint);
             canvas.drawRoundRect(capsuleRect, capR, capR, capsuleGlowPaint);
             canvas.drawRoundRect(capsuleRect, capR, capR, capsuleBorderPaint);
+        }
+    }
+
+    /**
+     * Unclipped translucent Liquid Glass lens rendered above the bottom navbar during swipe-scrubbing
+     * and elastic tap glides so the pill cleanly inflates above, below, and past the bar's edges.
+     */
+    private static final class FloatingLensOverlayView extends View {
+        private final RectF lensRect = new RectF();
+        private final RectF innerRect = new RectF();
+        private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bodyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint innerLipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float lift = 0f;
+        private float glow = 0f;
+        private float lastTop = -1f;
+        private float lastBottom = -1f;
+
+        FloatingLensOverlayView(Context ctx) {
+            super(ctx);
+            setWillNotDraw(false);
+            shadowPaint.setStyle(Paint.Style.FILL);
+            shadowPaint.setColor(0xFF000000);
+
+            borderPaint.setStyle(Paint.Style.STROKE);
+            borderPaint.setStrokeWidth(dpf(ctx, 1.35f));
+
+            innerLipPaint.setStyle(Paint.Style.STROKE);
+            innerLipPaint.setStrokeWidth(dpf(ctx, 0.85f));
+        }
+
+        void updateLens(float left, float top, float right, float bottom, float lift, float glow) {
+            // Keep the entire rounded capsule strictly inside the screen vertical bounds (never chop flat!)
+            float d = dpf(getContext(), 1f);
+            int maxH = getHeight();
+            if (maxH > 0) {
+                float edgePad = 2.0f * d;
+                if (bottom > maxH - edgePad) {
+                    float shift = bottom - (maxH - edgePad);
+                    top -= shift;
+                    bottom -= shift;
+                }
+                if (top < edgePad) {
+                    float shift = edgePad - top;
+                    top += shift;
+                    bottom += shift;
+                }
+            }
+            this.lensRect.set(left, top, right, bottom);
+            this.lift = Math.max(0f, Math.min(1f, lift));
+            this.glow = Math.max(0f, Math.min(1f, glow));
+            float inset = dpf(getContext(), 1.35f);
+            this.innerRect.set(left + inset, top + inset, right - inset, bottom - inset);
+            if (Math.abs(top - lastTop) > 0.5f || Math.abs(bottom - lastBottom) > 0.5f) {
+                lastTop = top;
+                lastBottom = bottom;
+                // Refined translucent liquid glass amber lens (keeps icons razor sharp underneath)
+                bodyPaint.setShader(new LinearGradient(
+                        0f, top, 0f, bottom,
+                        new int[] { 0x30F47521, 0x1AF47521, 0x28F47521 },
+                        new float[] { 0f, 0.50f, 1f },
+                        Shader.TileMode.CLAMP
+                ));
+                sheenPaint.setShader(new LinearGradient(
+                        0f, top, 0f, top + (bottom - top) * 0.52f,
+                        new int[] { 0x38FFFFFF, 0x10FFFFFF, 0x00FFFFFF },
+                        new float[] { 0f, 0.50f, 1f },
+                        Shader.TileMode.CLAMP
+                ));
+                borderPaint.setShader(new LinearGradient(
+                        0f, top, 0f, bottom,
+                        new int[] { 0xD0FFE0C2, 0x80F47521, 0xB8F47521 },
+                        new float[] { 0f, 0.50f, 1f },
+                        Shader.TileMode.CLAMP
+                ));
+                innerLipPaint.setShader(new LinearGradient(
+                        0f, top, 0f, bottom,
+                        new int[] { 0x62FFFFFF, 0x0CFFFFFF, 0x22FFFFFF },
+                        new float[] { 0f, 0.45f, 1f },
+                        Shader.TileMode.CLAMP
+                ));
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            return false; // never intercept touches
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (lift <= 0.01f || lensRect.width() <= 2f || lensRect.height() <= 2f) return;
+            float r = lensRect.height() * 0.5f;
+            float alphaFactor = Math.min(1f, lift * 1.15f);
+
+            // Layered GPU-friendly ambient shadow underneath the floating lens
+            float d = dpf(getContext(), 1f);
+            float yOff = 3.5f * d * lift;
+            shadowPaint.setAlpha(Math.round(0x14 * alphaFactor));
+            canvas.drawRoundRect(lensRect.left - 6f * d, lensRect.top + yOff - 3f * d, lensRect.right + 6f * d, lensRect.bottom + yOff + 6f * d, r + 6f * d, r + 6f * d, shadowPaint);
+            shadowPaint.setAlpha(Math.round(0x22 * alphaFactor));
+            canvas.drawRoundRect(lensRect.left - 3f * d, lensRect.top + yOff - 1f * d, lensRect.right + 3f * d, lensRect.bottom + yOff + 3f * d, r + 3f * d, r + 3f * d, shadowPaint);
+            shadowPaint.setAlpha(Math.round(0x28 * alphaFactor));
+            canvas.drawRoundRect(lensRect.left, lensRect.top + yOff, lensRect.right, lensRect.bottom + yOff, r, r, shadowPaint);
+
+            bodyPaint.setAlpha(Math.round(255f * alphaFactor));
+            sheenPaint.setAlpha(Math.round(255f * Math.min(1f, alphaFactor * (0.85f + glow * 0.25f))));
+            borderPaint.setAlpha(Math.round(255f * alphaFactor));
+            innerLipPaint.setAlpha(Math.round(255f * alphaFactor));
+
+            canvas.drawRoundRect(lensRect, r, r, bodyPaint);
+            canvas.drawRoundRect(lensRect, r, r, sheenPaint);
+            float innerR = Math.max(4f, r - dpf(getContext(), 1.35f));
+            canvas.drawRoundRect(innerRect, innerR, innerR, innerLipPaint);
+            canvas.drawRoundRect(lensRect, r, r, borderPaint);
         }
     }
 

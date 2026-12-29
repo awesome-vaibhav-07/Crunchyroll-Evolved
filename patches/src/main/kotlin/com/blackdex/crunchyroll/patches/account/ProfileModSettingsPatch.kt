@@ -33,6 +33,15 @@ val accountModGlassTogglePatch = featurePatch(
 )
 
 @Suppress("unused")
+val accountModPosterGlowPatch = featurePatch(
+    name = "MOD Settings: Poster Border Glow Customizer",
+    description = "Adds the Poster Border Glow customization menu inside Account → MOD Settings (70% default glow, live sample poster preview, intensity slider, custom hex border color picker, and preset swatches).",
+    category = Constants.CATEGORY_ACCOUNT,
+    flagMethod = "isAccountModPosterGlow",
+    profileModHooksPatch,
+)
+
+@Suppress("unused")
 val accountModDownloadLocationPatch = featurePatch(
     name = "MOD Settings: Download Location Chooser",
     description = "Enables the Download Location chooser dialog (Internal Storage / SD Card / OTG) inside Account → MOD Settings.",

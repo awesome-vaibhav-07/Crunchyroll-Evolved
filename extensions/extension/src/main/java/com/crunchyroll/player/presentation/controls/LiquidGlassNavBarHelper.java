@@ -1383,7 +1383,8 @@ public class LiquidGlassNavBarHelper {
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
-        // 1. Poster Border Glow Customization row (always visible in Compose Account -> MOD Settings!)
+        // 1. Poster Border Glow Customization row (gated by separate Morphe patch)
+        if (LiquidGlassFeatures.isAccountModPosterGlow()) {
         int curIntensity = getPosterGlowIntensity(ctx);
         int curColor = getPosterGlowColor(ctx);
         final float d = dpf(ctx, 1f);
@@ -1463,6 +1464,7 @@ public class LiquidGlassNavBarHelper {
             }
         });
         wrapper.addView(glowRow);
+        }
 
         // 2. Protected Patch Credits Row (preserved below)
         if (!LiquidGlassHelper.SHOW_MOD_CREDITS) {
@@ -1572,37 +1574,39 @@ public class LiquidGlassNavBarHelper {
                     invokeBooleanMethod(sw, "z", glassEnabled);
                 }
                 Object pg = findPreferenceInGroup(existing, "mod_poster_glow_settings");
-                if (pg != null) {
-                    int ci = getPosterGlowIntensity(ctx);
-                    int cc = getPosterGlowColor(ctx);
-                    setFieldValue(pg, "i", formatPosterGlowSummary(ci, cc));
-                    try {
-                        setFieldValue(pg, "k", createPosterGlowIconDrawable(ctx, 24, cc));
-                    } catch (Throwable ignored) {}
-                } else {
-                    try {
-                        Class<?> prefClsEx = Class.forName("androidx.preference.Preference");
-                        Constructor<?> prefCtorEx = prefClsEx.getConstructor(Context.class);
-                        Object pgNew = prefCtorEx.newInstance(ctx);
+                if (LiquidGlassFeatures.isAccountModPosterGlow()) {
+                    if (pg != null) {
                         int ci = getPosterGlowIntensity(ctx);
                         int cc = getPosterGlowColor(ctx);
-                        setFieldValue(pgNew, "h", "Poster Border Glow");
-                        setFieldValue(pgNew, "i", formatPosterGlowSummary(ci, cc));
-                        setFieldValue(pgNew, "l", "mod_poster_glow_settings");
-                        setBooleanField(pgNew, "r", false);
-                        setIntField(pgNew, "f", 1);
-                        if (sw != null) {
-                            setIntField(pgNew, "E", getIntField(sw, "E", 0));
-                        }
-                        setIntField(pgNew, "F", 0);
-                        setFieldValue(pgNew, "k", createPosterGlowIconDrawable(ctx, 24, cc));
-                        setBooleanField(pgNew, "B", true);
-                        attachChildToGroup(existing, pgNew, prefManager);
-                        Object adp = getFieldValue(prefScreenObj, "G");
-                        if (adp != null) {
-                            adp.getClass().getMethod("f").invoke(adp);
-                        }
-                    } catch (Throwable ignored) {}
+                        setFieldValue(pg, "i", formatPosterGlowSummary(ci, cc));
+                        try {
+                            setFieldValue(pg, "k", createPosterGlowIconDrawable(ctx, 24, cc));
+                        } catch (Throwable ignored) {}
+                    } else {
+                        try {
+                            Class<?> prefClsEx = Class.forName("androidx.preference.Preference");
+                            Constructor<?> prefCtorEx = prefClsEx.getConstructor(Context.class);
+                            Object pgNew = prefCtorEx.newInstance(ctx);
+                            int ci = getPosterGlowIntensity(ctx);
+                            int cc = getPosterGlowColor(ctx);
+                            setFieldValue(pgNew, "h", "Poster Border Glow");
+                            setFieldValue(pgNew, "i", formatPosterGlowSummary(ci, cc));
+                            setFieldValue(pgNew, "l", "mod_poster_glow_settings");
+                            setBooleanField(pgNew, "r", false);
+                            setIntField(pgNew, "f", 1);
+                            if (sw != null) {
+                                setIntField(pgNew, "E", getIntField(sw, "E", 0));
+                            }
+                            setIntField(pgNew, "F", 0);
+                            setFieldValue(pgNew, "k", createPosterGlowIconDrawable(ctx, 24, cc));
+                            setBooleanField(pgNew, "B", true);
+                            attachChildToGroup(existing, pgNew, prefManager);
+                            Object adp = getFieldValue(prefScreenObj, "G");
+                            if (adp != null) {
+                                adp.getClass().getMethod("f").invoke(adp);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
                 }
                 return;
             }
@@ -1702,7 +1706,9 @@ public class LiquidGlassNavBarHelper {
             if (LiquidGlassFeatures.isAccountModGlassToggle()) {
                 attachChildToGroup(modCategory, liquidGlassPref, prefManager);
             }
-            attachChildToGroup(modCategory, posterGlowPref, prefManager);
+            if (LiquidGlassFeatures.isAccountModPosterGlow()) {
+                attachChildToGroup(modCategory, posterGlowPref, prefManager);
+            }
             LiquidGlassHelper.SHOW_MOD_CREDITS = LiquidGlassHelper.verifyCreditsIntegrity();
             attachChildToGroup(modCategory, vaibhavPref, prefManager);
 
@@ -1763,6 +1769,7 @@ public class LiquidGlassNavBarHelper {
             }
 
             if ("mod_poster_glow_settings".equals(key)) {
+                if (!LiquidGlassFeatures.isAccountModPosterGlow()) return false;
                 if (ctx != null) {
                     showPosterGlowDialog(fragmentObj, ctx, prefObj);
                 }
@@ -1841,6 +1848,7 @@ public class LiquidGlassNavBarHelper {
     }
 
     public static void applyPosterGlowConfig(Context ctx) {
+        if (!LiquidGlassFeatures.isAccountModPosterGlow()) return;
         applyPosterGlowToDrawer(getPosterGlowIntensity(ctx), getPosterGlowColor(ctx));
     }
 

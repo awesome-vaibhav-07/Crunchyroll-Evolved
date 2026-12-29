@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Target App" src="https://img.shields.io/badge/Crunchyroll-3.132.1-F47521?style=flat-square&logo=crunchyroll&logoColor=white" />
   <img alt="Morphe Patcher" src="https://img.shields.io/badge/Morphe%20Patcher-2.9.0-6E56CF?style=flat-square" />
-  <img alt="Patches" src="https://img.shields.io/badge/Patches-38-00B894?style=flat-square" />
+  <img alt="Patches" src="https://img.shields.io/badge/Patches-39-00B894?style=flat-square" />
   <img alt="License" src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square" />
 </p>
 
@@ -144,7 +144,7 @@ https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved
 
 ---
 
-## Included Patches (38 — All Enabled by Default)
+## Included Patches (39 — All Enabled by Default)
 
 Every individual feature is now exposed as its own separate toggleable Morphe patch (backed by patch-time feature flags in `LiquidGlassFeatures` plus hidden internal hook dependencies). Full auto-generated manifest details are in [PATCHES.md](PATCHES.md).
 
@@ -195,10 +195,11 @@ Every individual feature is now exposed as its own separate toggleable Morphe pa
 | **Account Avatar Nav Tab Styling** | Preserves full-color profile photo tinting with a glowing circular selection ring on the Account tab. |
 | **Bottom Bar Downloads Tab** | Adds the **Downloads** tab between `Simulcasts` and `Account` with full route wiring and the `isOffline` fragment argument crash fix. |
 
-### Account & Settings (3)
+### Account & Settings (4)
 | Patch | Highlights |
 | --- | --- |
 | **MOD Settings: Liquid Glass Live Toggle** | Injects the live `Liquid Glass Style` switch inside Account → MOD Settings. |
+| **MOD Settings: Poster Border Glow Customizer** | Adds the `Poster Border Glow` customization menu in Compose Account and Fragment Settings (`70%` default glow, live sample poster preview, intensity slider, custom hex color picker, and preset swatches). |
 | **MOD Settings: Download Location Chooser** | Enables the Download Location chooser dialog (`Internal` / `SD Card` / `OTG`) inside Account → MOD Settings. |
 | **Account & Settings Glass Redesign** | Atmospheric glass backgrounds, translucent pill rows, and Crunchyroll-orange switches across Account and Settings. |
 

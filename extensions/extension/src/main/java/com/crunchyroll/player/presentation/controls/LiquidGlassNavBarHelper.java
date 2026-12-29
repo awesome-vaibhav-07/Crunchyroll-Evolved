@@ -385,6 +385,13 @@ public class LiquidGlassNavBarHelper {
         }
     }
 
+    public static void notifyNavBarStyleChanged() {
+        LiquidGlassDockContainer activeDock = sActiveDockRef.get();
+        if (activeDock != null) {
+            activeDock.refreshGlassAppearance();
+        }
+    }
+
     // ==========================================
     // Public Hooks for View-Based Navigation (br0/e & BottomNavigationBarLayout)
     // ==========================================
@@ -1383,6 +1390,96 @@ public class LiquidGlassNavBarHelper {
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
+        // 0. Appearance -> Bottom Navigation Bar (12 Glass Styles + live preview)
+        if (LiquidGlassFeatures.isNavFloatingBottomBar()) {
+            LiquidGlassNavBarStyle.Config curStyleCfg = LiquidGlassNavBarStyle.loadConfig(ctx);
+            final float ds = dpf(ctx, 1f);
+
+            android.widget.TextView appearanceHdr = new android.widget.TextView(ctx);
+            appearanceHdr.setText("Appearance");
+            appearanceHdr.setTextColor(0x99FFFFFF);
+            appearanceHdr.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            appearanceHdr.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            appearanceHdr.setPadding(dp(ctx, 20), dp(ctx, 6), dp(ctx, 20), dp(ctx, 4));
+            wrapper.addView(appearanceHdr);
+
+            android.widget.LinearLayout navStyleRow = new android.widget.LinearLayout(ctx);
+            navStyleRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            navStyleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            navStyleRow.setMinimumHeight(dp(ctx, 56));
+            navStyleRow.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
+            navStyleRow.setClickable(true);
+            navStyleRow.setFocusable(true);
+            GradientDrawable navStyleBg = new GradientDrawable();
+            navStyleBg.setShape(GradientDrawable.RECTANGLE);
+            navStyleBg.setCornerRadius(24f * ds);
+            navStyleBg.setColor(0xB811131A);
+            navStyleBg.setStroke(Math.max(1, dp(ctx, 1f)), 0x3DFFFFFF);
+            navStyleRow.setBackground(navStyleBg);
+            android.widget.LinearLayout.LayoutParams navRowLp = new android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            navRowLp.leftMargin = dp(ctx, 16);
+            navRowLp.rightMargin = dp(ctx, 16);
+            navRowLp.topMargin = dp(ctx, 2);
+            navRowLp.bottomMargin = dp(ctx, 6);
+            navStyleRow.setLayoutParams(navRowLp);
+
+            final android.widget.ImageView navIconView = new android.widget.ImageView(ctx);
+            int navIconSize = dp(ctx, 24);
+            android.widget.LinearLayout.LayoutParams niLp =
+                    new android.widget.LinearLayout.LayoutParams(navIconSize, navIconSize);
+            niLp.setMarginEnd(dp(ctx, 14));
+            navIconView.setLayoutParams(niLp);
+            try {
+                navIconView.setImageDrawable(LiquidGlassNavBarStyle.createStyleIconDrawable(ctx, 24, curStyleCfg));
+            } catch (Throwable ignored) {}
+            navStyleRow.addView(navIconView);
+
+            android.widget.LinearLayout navTextCol = new android.widget.LinearLayout(ctx);
+            navTextCol.setOrientation(android.widget.LinearLayout.VERTICAL);
+            navTextCol.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ));
+
+            android.widget.TextView navTitleTv = new android.widget.TextView(ctx);
+            navTitleTv.setText("Bottom Navigation Bar");
+            navTitleTv.setTextColor(Color.WHITE);
+            navTitleTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f);
+            navTitleTv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            navTitleTv.setSingleLine(true);
+            navTextCol.addView(navTitleTv);
+
+            final android.widget.TextView navSubTv = new android.widget.TextView(ctx);
+            navSubTv.setText(LiquidGlassNavBarStyle.getCurrentSummary(ctx));
+            navSubTv.setTextColor(0xB3FFFFFF);
+            navSubTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            navSubTv.setSingleLine(true);
+            navSubTv.setPadding(0, dp(ctx, 1), 0, 0);
+            navTextCol.addView(navSubTv);
+            navStyleRow.addView(navTextCol);
+
+            android.widget.TextView navArrowTv = new android.widget.TextView(ctx);
+            navArrowTv.setText("\u203A");
+            navArrowTv.setTextColor(0xB3FFFFFF);
+            navArrowTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22f);
+            navArrowTv.setPadding(dp(ctx, 8), 0, 0, dp(ctx, 2));
+            navStyleRow.addView(navArrowTv);
+
+            navStyleRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Context clickCtx = v.getContext() != null ? v.getContext() : ctx;
+                    Activity act = findActivity(clickCtx);
+                    Context dialogCtx = (act != null) ? act : clickCtx;
+                    if (dialogCtx == null) return;
+                    LiquidGlassNavBarStyle.showAppearanceDialog(dialogCtx, navSubTv, navIconView, null);
+                }
+            });
+            wrapper.addView(navStyleRow);
+        }
+
         // 1. Poster Border Glow Customization row (gated by separate Morphe patch)
         if (LiquidGlassFeatures.isAccountModPosterGlow()) {
         int curIntensity = getPosterGlowIntensity(ctx);
@@ -1660,6 +1757,26 @@ public class LiquidGlassNavBarHelper {
             } catch (Throwable ignored) {}
             invokeBooleanMethod(liquidGlassPref, "z", glassEnabled);
 
+            // 2a. Appearance -> Bottom Navigation Bar (12 Glass Styles)
+            Object navBarGlassPref = prefCtor.newInstance(ctx);
+            LiquidGlassNavBarStyle.Config curStyleCfg = LiquidGlassNavBarStyle.loadConfig(ctx);
+            setFieldValue(navBarGlassPref, "h", "Bottom Navigation Bar");
+            setFieldValue(navBarGlassPref, "i", LiquidGlassNavBarStyle.getCurrentSummary(ctx));
+            setFieldValue(navBarGlassPref, "l", "mod_nav_bar_glass_style");
+            setBooleanField(navBarGlassPref, "r", false);
+            setIntField(navBarGlassPref, "f", 1);
+            if (sampleRegularPref != null) {
+                setIntField(navBarGlassPref, "E", getIntField(sampleRegularPref, "E", 0));
+            } else if (prefPin != null) {
+                setIntField(navBarGlassPref, "E", getIntField(prefPin, "E", 0));
+            }
+            setIntField(navBarGlassPref, "F", 0);
+            try {
+                Drawable nsIcon = LiquidGlassNavBarStyle.createStyleIconDrawable(ctx, 24, curStyleCfg);
+                setFieldValue(navBarGlassPref, "k", nsIcon);
+                setBooleanField(navBarGlassPref, "B", true);
+            } catch (Throwable ignored) {}
+
             // 2b. Poster Border Glow Customization row
             Object posterGlowPref = prefCtor.newInstance(ctx);
             int curIntensity = getPosterGlowIntensity(ctx);
@@ -1705,6 +1822,9 @@ public class LiquidGlassNavBarHelper {
             // Attach children into modCategory (credits always enforced)
             if (LiquidGlassFeatures.isAccountModGlassToggle()) {
                 attachChildToGroup(modCategory, liquidGlassPref, prefManager);
+            }
+            if (LiquidGlassFeatures.isNavFloatingBottomBar()) {
+                attachChildToGroup(modCategory, navBarGlassPref, prefManager);
             }
             if (LiquidGlassFeatures.isAccountModPosterGlow()) {
                 attachChildToGroup(modCategory, posterGlowPref, prefManager);
@@ -1764,6 +1884,14 @@ public class LiquidGlassNavBarHelper {
                     Object maybeAct = invokeZeroArg(fragmentObj, "getActivity");
                     Activity act = (maybeAct instanceof Activity) ? (Activity) maybeAct : findActivity(ctx);
                     if (act != null) scheduleActivityRecreate(act);
+                }
+                return true;
+            }
+
+            if ("mod_nav_bar_glass_style".equals(key)) {
+                if (!LiquidGlassFeatures.isNavFloatingBottomBar()) return false;
+                if (ctx != null) {
+                    LiquidGlassNavBarStyle.showAppearanceDialog(ctx, null, null, prefObj);
                 }
                 return true;
             }
@@ -1894,9 +2022,9 @@ public class LiquidGlassNavBarHelper {
             Object rimListObj = rimField.get(null);
             if (!(bloomListObj instanceof List) || !(rimListObj instanceof List)) return;
 
-            Class<?> y0Cls = Class.forName("t1.y0");
+            Class<?> y0Cls = Class.forName("io0.a");
             Method packColor = y0Cls.getMethod("c", long.class);
-            Class<?> w0Cls = Class.forName("t1.w0");
+            Class<?> w0Cls = Class.forName("t1.z0");
             Constructor<?> w0Ctor = w0Cls.getConstructor(long.class);
 
             int[] bloomArgb = computePosterGlowPalette(intensity, colorRgb, false);
@@ -2658,7 +2786,7 @@ public class LiquidGlassNavBarHelper {
         }
     }
 
-    private static void setFieldValue(Object target, String name, Object val) {
+    static void setFieldValue(Object target, String name, Object val) {
         if (target == null) return;
         try {
             Field f = findField(target.getClass(), name);
@@ -2883,12 +3011,20 @@ public class LiquidGlassNavBarHelper {
         ImageView icon = findIconImageView(tabView);
         TextView label = findTabLabelView(tabView);
         boolean glassOn = isLiquidGlassEnabledCached();
+        LiquidGlassNavBarStyle.Config stCfg = LiquidGlassNavBarStyle.getCachedConfig(tabView.getContext());
+        int micaC = (stCfg.styleId == LiquidGlassNavBarStyle.STYLE_MICA)
+                ? LiquidGlassNavBarStyle.resolveMicaColor(tabView.getContext()) : 0;
+        boolean lightSurf = glassOn && LiquidGlassNavBarStyle.GlassStyleRenderer.isLightSurfaceStatic(stCfg, micaC);
+        int activeCol = (stCfg.styleId == LiquidGlassNavBarStyle.STYLE_TINTED_STAINED && !lightSurf)
+                ? 0xFFFFFFFF : BRAND_ORANGE;
+        int inactiveIconCol = lightSurf ? 0xCC181B24 : 0xCCFFFFFF;
+        int inactiveTextCol = lightSurf ? 0xCC181B24 : 0xB8FFFFFF;
 
         if (isAccount) {
             applyAccountTabStyle(tabView, selected);
         } else if (icon != null) {
             int tintColor = glassOn
-                    ? (selected ? BRAND_ORANGE : 0xCCFFFFFF)
+                    ? (selected ? activeCol : inactiveIconCol)
                     : (selected ? 0xFFFF640A : 0xFFA0A0A0);
             icon.setColorFilter(tintColor, PorterDuff.Mode.SRC_IN);
             icon.setImageTintList(ColorStateList.valueOf(tintColor));
@@ -2912,7 +3048,7 @@ public class LiquidGlassNavBarHelper {
 
         if (label != null) {
             int textColor = glassOn
-                    ? (selected ? BRAND_ORANGE : 0xB8FFFFFF)
+                    ? (selected ? activeCol : inactiveTextCol)
                     : (selected ? 0xFFFF640A : 0xFFA0A0A0);
             label.setTextColor(textColor);
             label.setTypeface(Typeface.create(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL));
@@ -2920,7 +3056,8 @@ public class LiquidGlassNavBarHelper {
             label.setMaxLines(1);
             label.setSingleLine(true);
             label.setEllipsize(TextUtils.TruncateAt.END);
-            label.setShadowLayer(glassOn ? 3.0f : 0f, 0f, glassOn ? 1.0f : 0f, glassOn ? 0x66000000 : 0);
+            boolean useShadow = glassOn && !lightSurf;
+            label.setShadowLayer(useShadow ? 3.0f : 0f, 0f, useShadow ? 1.0f : 0f, useShadow ? 0x66000000 : 0);
         }
     }
 
@@ -2929,6 +3066,10 @@ public class LiquidGlassNavBarHelper {
         ImageView icon = findIconImageView(tabView);
         TextView label = findTabLabelView(tabView);
         boolean glassOn = isLiquidGlassEnabledCached();
+        LiquidGlassNavBarStyle.Config stCfg = LiquidGlassNavBarStyle.getCachedConfig(tabView.getContext());
+        int micaC = (stCfg.styleId == LiquidGlassNavBarStyle.STYLE_MICA)
+                ? LiquidGlassNavBarStyle.resolveMicaColor(tabView.getContext()) : 0;
+        boolean lightSurf = glassOn && LiquidGlassNavBarStyle.GlassStyleRenderer.isLightSurfaceStatic(stCfg, micaC);
         if (icon != null) {
             // CRITICAL: Keep Account profile photo full-color (clear any tint)
             icon.clearColorFilter();
@@ -2941,13 +3082,16 @@ public class LiquidGlassNavBarHelper {
             ring.setShape(GradientDrawable.OVAL);
             ring.setColor(Color.TRANSPARENT);
             ring.setStroke(dp(tabView.getContext(), selected ? 1.6f : 1.0f),
-                    selected ? (glassOn ? 0xCCF47521 : 0xF0FFFFFF) : 0x48FFFFFF);
+                    selected ? (glassOn ? 0xCCF47521 : 0xF0FFFFFF) : (lightSurf ? 0x55181B24 : 0x48FFFFFF));
             icon.setBackground(ring);
         }
         if (label != null) {
-            label.setTextColor(selected ? (glassOn ? BRAND_ORANGE : 0xFFFFFFFF) : 0xB8FFFFFF);
+            int selCol = glassOn ? ((stCfg.styleId == LiquidGlassNavBarStyle.STYLE_TINTED_STAINED && !lightSurf) ? 0xFFFFFFFF : BRAND_ORANGE) : 0xFFFFFFFF;
+            int unselCol = lightSurf ? 0xCC181B24 : 0xB8FFFFFF;
+            label.setTextColor(selected ? selCol : unselCol);
             label.setTypeface(Typeface.create(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL));
-            label.setShadowLayer(glassOn ? 3.0f : 0f, 0f, glassOn ? 1.0f : 0f, glassOn ? 0x66000000 : 0);
+            boolean useShadow = glassOn && !lightSurf;
+            label.setShadowLayer(useShadow ? 3.0f : 0f, 0f, useShadow ? 1.0f : 0f, useShadow ? 0x66000000 : 0);
         }
     }
 
@@ -3107,6 +3251,14 @@ public class LiquidGlassNavBarHelper {
         private final Paint capsuleFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint capsuleGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint capsuleBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        // Customizable 12-style glass renderer + subtle ambient shimmer animator
+        private final LiquidGlassNavBarStyle.GlassStyleRenderer styleRenderer =
+                new LiquidGlassNavBarStyle.GlassStyleRenderer();
+        private float ambientPhase = 0f;
+        private ValueAnimator ambientAnimator = null;
+        private int lastAppliedBlurVal = -1;
+        private int lastAppliedCornerVal = -1;
 
         // GPU RenderNode / RenderEffect / AGSL state (API 29+/31+/33+)
         private Object gpuBackdropNode = null;
@@ -3697,17 +3849,87 @@ public class LiquidGlassNavBarHelper {
             }, 650L);
         }
 
+        private void syncAmbientAnimator() {
+            LiquidGlassNavBarStyle.Config cfg = LiquidGlassNavBarStyle.getCachedConfig(getContext());
+            boolean wantAnim = isLiquidGlassEnabledCached()
+                    && cfg.hasAnimatedEffect()
+                    && isAttachedToWindow()
+                    && getVisibility() == View.VISIBLE
+                    && getWindowVisibility() == View.VISIBLE;
+            if (wantAnim) {
+                if (ambientAnimator == null) {
+                    ambientAnimator = ValueAnimator.ofFloat(0f, 1f);
+                    ambientAnimator.setDuration(4200L);
+                    ambientAnimator.setRepeatCount(ValueAnimator.INFINITE);
+                    ambientAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+                    ambientAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                        @Override
+                        public void onAnimationUpdate(ValueAnimator animation) {
+                            ambientPhase = (Float) animation.getAnimatedValue();
+                            selfAnimationFrame = true;
+                            postInvalidateOnAnimation();
+                        }
+                    });
+                    ambientAnimator.start();
+                } else if (!ambientAnimator.isRunning()) {
+                    ambientAnimator.start();
+                }
+            } else if (ambientAnimator != null) {
+                ambientAnimator.cancel();
+                ambientAnimator = null;
+            }
+        }
+
+        public void refreshGlassAppearance() {
+            styleRenderer.invalidateCache();
+            LiquidGlassNavBarStyle.Config cfg = LiquidGlassNavBarStyle.getCachedConfig(getContext());
+            int w = getWidth();
+            int h = getHeight();
+            if (w > 0 && h > 0) {
+                float r = cfg.resolveCornerPx(getContext(), h);
+                pillRect.set(0f, 0f, w, h);
+                pillClipPath.reset();
+                pillClipPath.addRoundRect(pillRect, r, r, Path.Direction.CW);
+                setElevation(isLiquidGlassEnabledCached() ? dpf(getContext(), 4f + 12f * (cfg.shadow / 100f)) : 0f);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    invalidateOutline();
+                }
+            }
+            if (cfg.blur != lastAppliedBlurVal || cfg.cornerRadius != lastAppliedCornerVal) {
+                lastAppliedBlurVal = cfg.blur;
+                lastAppliedCornerVal = cfg.cornerRadius;
+                gpuBackdropRecorded = false;
+                backdropDirty = true;
+            }
+            if (hostsViewTabs && boundBottomBar != null) {
+                styleVisibleTabs(boundBottomBar, selectedVisualIndex, false);
+            }
+            syncAmbientAnimator();
+            postInvalidateOnAnimation();
+        }
+
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             attachListeners();
             installSwipeWindowCallback(findActivityFromContext(getContext()), this);
             scheduleSettleCaptures();
+            syncAmbientAnimator();
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            syncAmbientAnimator();
         }
 
         @Override
         protected void onDetachedFromWindow() {
             detachListeners();
+            if (ambientAnimator != null) {
+                ambientAnimator.cancel();
+                ambientAnimator = null;
+            }
             if (capsuleAnimator != null) {
                 capsuleAnimator.cancel();
             }
@@ -3752,7 +3974,9 @@ public class LiquidGlassNavBarHelper {
                 setOutlineProvider(new android.view.ViewOutlineProvider() {
                     @Override
                     public void getOutline(View view, android.graphics.Outline outline) {
-                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getHeight() * 0.5f);
+                        LiquidGlassNavBarStyle.Config cfg = LiquidGlassNavBarStyle.getCachedConfig(view.getContext());
+                        float r = cfg.resolveCornerPx(view.getContext(), view.getHeight());
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
                     }
                 });
             }
@@ -3771,68 +3995,15 @@ public class LiquidGlassNavBarHelper {
 
         private void updateShadingGradients(int w, int h) {
             if (w <= 0 || h <= 0) return;
-            float r = h * 0.5f;
+            LiquidGlassNavBarStyle.Config cfg = LiquidGlassNavBarStyle.getCachedConfig(getContext());
+            float r = cfg.resolveCornerPx(getContext(), h);
             pillRect.set(0f, 0f, w, h);
             pillClipPath.reset();
             pillClipPath.addRoundRect(pillRect, r, r, Path.Direction.CW);
 
             float inset = dpf(getContext(), 1.2f);
             innerBorderRect.set(inset, inset, w - inset, h - inset);
-
-            // Smoky dark charcoal frosted glass body (restrained, refined contrast)
-            smokyBodyPaint.setShader(new LinearGradient(
-                    0f, 0f, 0f, h,
-                    new int[] { 0x9416181E, 0xA0101116, 0xAC0B0C10 },
-                    new float[] { 0f, 0.52f, 1f },
-                    Shader.TileMode.CLAMP
-            ));
-
-            // Subtle diagonal specular highlight
-            topSheenPaint.setShader(new LinearGradient(
-                    0f, 0f, w * 0.35f, h * 0.65f,
-                    new int[] { 0x24FFFFFF, 0x08FFFFFF, 0x00FFFFFF },
-                    new float[] { 0f, 0.42f, 1f },
-                    Shader.TileMode.CLAMP
-            ));
-
-            // Crisp glossy silver-white outer rim (visible consistently across all tabs including Home)
-            rimOuterPaint.setStrokeWidth(dpf(getContext(), 1.35f));
-            rimOuterPaint.setShader(new LinearGradient(
-                    0f, 0f, w * 0.45f, h,
-                    new int[] { 0x7AFFFFFF, 0x2EFFFFFF, 0x52FFFFFF },
-                    new float[] { 0f, 0.5f, 1f },
-                    Shader.TileMode.CLAMP
-            ));
-
-            // Subtle inner glass lip highlight
-            rimInnerPaint.setShader(new LinearGradient(
-                    0f, 0f, 0f, h,
-                    new int[] { 0x26FFFFFF, 0x06FFFFFF, 0x12FFFFFF },
-                    new float[] { 0f, 0.45f, 1f },
-                    Shader.TileMode.CLAMP
-            ));
-
-            // Active tab capsule with restrained Crunchyroll #F47521 orange warmth
-            capsuleFillPaint.setShader(new LinearGradient(
-                    0f, dpf(getContext(), 4.5f), 0f, h - dpf(getContext(), 4.5f),
-                    new int[] { 0x28F47521, 0x14F47521, 0x20F47521 },
-                    new float[] { 0f, 0.5f, 1f },
-                    Shader.TileMode.CLAMP
-            ));
-
-            capsuleGlowPaint.setShader(new LinearGradient(
-                    0f, dpf(getContext(), 4.5f), 0f, h * 0.52f,
-                    new int[] { 0x1EFFFFFF, 0x00FFFFFF },
-                    new float[] { 0f, 1f },
-                    Shader.TileMode.CLAMP
-            ));
-
-            capsuleBorderPaint.setShader(new LinearGradient(
-                    0f, dpf(getContext(), 4.5f), 0f, h - dpf(getContext(), 4.5f),
-                    new int[] { 0x80F47521, 0x36F47521, 0x5CF47521 },
-                    new float[] { 0f, 0.52f, 1f },
-                    Shader.TileMode.CLAMP
-            ));
+            styleRenderer.invalidateCache();
         }
 
         private void onBackdropPreDraw() {
@@ -3905,18 +4076,31 @@ public class LiquidGlassNavBarHelper {
             if (recordedW != nodeW || recordedH != nodeH || !gpuBackdropRecorded) {
                 recordedW = nodeW;
                 recordedH = nodeH;
+                LiquidGlassNavBarStyle.Config cfg = LiquidGlassNavBarStyle.getCachedConfig(getContext());
+                float dynBlur = Math.max(0.5f, cfg.resolveBlurRadiusPx(getContext()));
+                float dynCorner = cfg.resolveCornerPx(getContext(), h);
+                float dynRefract = (cfg.styleId == LiquidGlassNavBarStyle.STYLE_CLEAR_WATERDROP)
+                        ? dpf(getContext(), 13f * (0.4f + 0.8f * (cfg.depth / 100f)))
+                        : (cfg.styleId == LiquidGlassNavBarStyle.STYLE_LIQUID_GLASS
+                                ? dpf(getContext(), 9f * (0.4f + 0.8f * (cfg.depth / 100f)))
+                                : dpf(getContext(), 4f));
+                float dynDisp = (cfg.styleId == LiquidGlassNavBarStyle.STYLE_IRIDESCENT_PRISM)
+                        ? dpf(getContext(), 3.2f)
+                        : (cfg.styleId == LiquidGlassNavBarStyle.STYLE_LIQUID_GLASS
+                                ? dpf(getContext(), 1.6f)
+                                : dpf(getContext(), 0.4f));
                 Api29RenderHelper.configureEffect(
                         gpuBackdropNode,
                         nodeW,
                         nodeH,
                         w,
                         h,
-                        h * 0.5f,
+                        dynCorner,
                         bleedPx,
-                        dpf(getContext(), 22f),
+                        dynBlur,
                         dpf(getContext(), 13f),
-                        dpf(getContext(), 9f),
-                        dpf(getContext(), 1.6f)
+                        dynRefract,
+                        dynDisp
                 );
             }
             gpuBackdropRecorded = Api29RenderHelper.recordBackdrop(
@@ -3951,7 +4135,11 @@ public class LiquidGlassNavBarHelper {
             backdropSource.draw(blurCanvas);
             blurCanvas.restoreToCount(save);
 
-            fastStackBlur(blurBitmap, 7);
+            LiquidGlassNavBarStyle.Config cfg = LiquidGlassNavBarStyle.getCachedConfig(getContext());
+            int stackR = cfg.resolveStackBlurRadius();
+            if (stackR > 0) {
+                fastStackBlur(blurBitmap, stackR);
+            }
 
             shaderMatrix.reset();
             shaderMatrix.setScale(1f / scale, 1f / scale);
@@ -4037,15 +4225,16 @@ public class LiquidGlassNavBarHelper {
                 return;
             }
 
-            float r = h * 0.5f;
+            LiquidGlassNavBarStyle.Config cfg = LiquidGlassNavBarStyle.getCachedConfig(getContext());
+            float r = cfg.resolveCornerPx(getContext(), h);
+            pillRect.set(0f, 0f, w, h);
+            pillClipPath.reset();
+            pillClipPath.addRoundRect(pillRect, r, r, Path.Direction.CW);
 
             // 1. Soft floating ambient drop shadow underneath the dock
-            int shadowSave = canvas.save();
-            canvas.translate(0f, dpf(getContext(), 4f));
-            canvas.drawRoundRect(pillRect, r, r, outerShadowPaint);
-            canvas.restoreToCount(shadowSave);
+            styleRenderer.drawShadow(canvas, getContext(), w, h, cfg);
 
-            // 2. Clipped Genuine Liquid Glass surface (blur + optical refraction + smoky tint + reflections)
+            // 2. Clipped Glass surface (blur + optical refraction + active style layers)
             int glassSave = canvas.save();
             canvas.clipPath(pillClipPath);
 
@@ -4059,30 +4248,28 @@ public class LiquidGlassNavBarHelper {
 
             if (!drewGpu && blurBitmap != null && blurShader != null) {
                 canvas.drawRoundRect(pillRect, r, r, blurBitmapPaint);
-                if (refractEdgeShader != null) {
-                    canvas.drawRoundRect(innerBorderRect, r - dpf(getContext(), 1f), r - dpf(getContext(), 1f), refractRimPaint);
+                if (refractEdgeShader != null && (cfg.styleId == LiquidGlassNavBarStyle.STYLE_LIQUID_GLASS
+                        || cfg.styleId == LiquidGlassNavBarStyle.STYLE_CLEAR_WATERDROP
+                        || cfg.styleId == LiquidGlassNavBarStyle.STYLE_RIBBED_FLUTED)) {
+                    canvas.drawRoundRect(innerBorderRect, Math.max(4f, r - dpf(getContext(), 1f)), Math.max(4f, r - dpf(getContext(), 1f)), refractRimPaint);
                 }
             }
 
-            // Layered smoky dark glass body + specular top sheen
-            canvas.drawRoundRect(pillRect, r, r, smokyBodyPaint);
-            canvas.drawRoundRect(pillRect, r, r, topSheenPaint);
+            // Active customizable style body, sheen, frost/acrylic noise, prism, flutes, jelly depth
+            styleRenderer.drawSurfaceLayers(canvas, getContext(), w, h, cfg, ambientPhase);
 
             // 3. Separate floating Selected-Tab Glass Capsule inside the dock
             drawSelectedCapsule(canvas, w, h);
 
             // 4. Inner glass highlight lip
-            float innerR = Math.max(4f, r - dpf(getContext(), 1.2f));
-            canvas.drawRoundRect(innerBorderRect, innerR, innerR, rimInnerPaint);
+            styleRenderer.drawInnerLip(canvas, getContext(), w, h, cfg);
 
             canvas.restoreToCount(glassSave);
 
-            // 5. Crisp glossy silver-white outer border (inset safely inside outline clip)
-            float strokeHalf = dpf(getContext(), 0.75f);
-            RectF borderBounds = new RectF(strokeHalf, strokeHalf, w - strokeHalf, h - strokeHalf);
-            canvas.drawRoundRect(borderBounds, r - strokeHalf, r - strokeHalf, rimOuterPaint);
+            // 5. Crisp outer rim border
+            styleRenderer.drawOuterBorder(canvas, getContext(), w, h, cfg);
 
-            // 6. Draw the tab icons, Account profile avatar, badges, and white labels on top
+            // 6. Draw the tab icons, Account profile avatar, badges, and labels on top
             super.dispatchDraw(canvas);
         }
 
@@ -4104,23 +4291,9 @@ public class LiquidGlassNavBarHelper {
             float capLeft = Math.max(dpf(getContext(), 5f), capsuleRect.left);
             float capRight = Math.min(w - dpf(getContext(), 5f), capsuleRect.right);
             capsuleRect.set(capLeft, vPad, capRight, h - vPad);
-            float capR = capsuleRect.height() * 0.5f;
-
-            // Subtle depth shadow behind capsule
-            int cSave = canvas.save();
-            canvas.translate(0f, dpf(getContext(), 1.5f));
-            capsuleShadowPaint.setAlpha(Math.round(0x38 * liftFade));
-            canvas.drawRoundRect(capsuleRect, capR, capR, capsuleShadowPaint);
-            canvas.restoreToCount(cSave);
-
-            // Translucent brighter glass body + inner top caustic glow + glossy rim (shimmers mid-glide)
-            int extraGlow = Math.round(capsuleGlowBoost * 50f);
-            capsuleGlowPaint.setAlpha(Math.round(Math.min(255, 200 + extraGlow) * liftFade));
-            capsuleFillPaint.setAlpha(Math.round(Math.min(255, 225 + Math.round(capsuleGlowBoost * 30f)) * liftFade));
-            capsuleBorderPaint.setAlpha(Math.round(255f * liftFade));
-            canvas.drawRoundRect(capsuleRect, capR, capR, capsuleFillPaint);
-            canvas.drawRoundRect(capsuleRect, capR, capR, capsuleGlowPaint);
-            canvas.drawRoundRect(capsuleRect, capR, capR, capsuleBorderPaint);
+            // Translucent active tab glass capsule driven by current style config
+            LiquidGlassNavBarStyle.Config cfg = LiquidGlassNavBarStyle.getCachedConfig(getContext());
+            styleRenderer.drawCapsule(canvas, getContext(), capsuleRect, liftFade, capsuleGlowBoost, w, h, cfg);
         }
     }
 

@@ -8,9 +8,9 @@ import com.blackdex.crunchyroll.patches.shared.removeBeforeExtend
 
 private val removeProfileModClasses = removeBeforeExtend(
     "Lcom/ellation/crunchyroll/presentation/main/settings/SettingsBottomBarActivity;",
-    "Lew0/a0;",
-    "Lvt0/d1;",
-    "Lvt0/i1;"
+    "Lhw0/w;",
+    "Lyt0/f1;",
+    "Lyt0/l1;"
 )
 
 /**

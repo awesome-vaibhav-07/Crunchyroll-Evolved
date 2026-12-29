@@ -1,3 +1,13 @@
+## [2.0.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.8.0...v2.0.0) (2026-12-29)
+
+### ⚠ BREAKING CHANGES
+
+* Major v2.0.0 milestone introducing the elastic swipe-to-change Liquid Glass navbar animation (FloatingLensOverlayView + NavBarSwipeWindowCallback), crisper outer glass rim, and the live Poster Border Glow customization menu (70% default intensity, sample poster preview, intensity slider, hex color picker, and preset chips) in both Compose Account and Fragment Settings.
+
+### ✨ New Features
+
+* v2.0 elastic swipe navbar and poster border glow customization menu ([be9084d](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/commit/be9084da50307a91f81e0931d83c0a4ae4e2e501))
+
 ## [1.8.0](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved/compare/v1.7.0...v1.8.0) (2026-12-28)
 
 ### ✨ New Features

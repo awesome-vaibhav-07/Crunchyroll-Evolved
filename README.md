@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Target App" src="https://img.shields.io/badge/Crunchyroll-3.132.1-F47521?style=flat-square&logo=crunchyroll&logoColor=white" />
+  <img alt="Target App" src="https://img.shields.io/badge/Crunchyroll-3.132.2-F47521?style=flat-square&logo=crunchyroll&logoColor=white" />
   <img alt="Morphe Patcher" src="https://img.shields.io/badge/Morphe%20Patcher-2.9.0-6E56CF?style=flat-square" />
   <img alt="Patches" src="https://img.shields.io/badge/Patches-39-00B894?style=flat-square" />
   <img alt="License" src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square" />
@@ -128,7 +128,7 @@ https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved
 
 1. Open **Morphe Manager** and enable **Expert Mode** in Settings.
 2. Add the repository URL above under **Patch Sources** (or import `crunchyroll-morphe-patches-1.0.0.mpp` locally).
-3. Select a standalone **Crunchyroll `3.132.1`** APK (`com.crunchyroll.crunchyroid`).
+3. Select a standalone **Crunchyroll `3.132.2`** APK (`com.crunchyroll.crunchyroid`).
 4. Tap **Patch**, then install.
 
 > [!NOTE]
@@ -140,7 +140,7 @@ https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved
 
 | App | Package Name | Target Version | File Type | Form Factor |
 | --- | --- | --- | --- | --- |
-| **Crunchyroll** | `com.crunchyroll.crunchyroid` | **`3.132.1`** (verified) | `APK` | Mobile |
+| **Crunchyroll** | `com.crunchyroll.crunchyroid` | **`3.132.2`** (verified) | `APK` | Mobile |
 
 ---
 

@@ -489,6 +489,33 @@
       "options": []
     },
     {
+      "name": "MOD Settings: Poster Border Glow Customizer",
+      "description": "Adds the Poster Border Glow customization menu inside Account → MOD Settings (70% default glow, live sample poster preview, intensity slider, custom hex border color picker, and preset swatches).",
+      "default": true,
+      "category": "Account & Settings",
+      "compatiblePackages": [
+        {
+          "packageName": "com.crunchyroll.crunchyroid",
+          "name": "Crunchyroll",
+          "description": "Crunchyroll Android app with modular Liquid Glass UI redesign and custom player features.",
+          "apkFileType": "APK",
+          "appIconColor": "#F47521",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "3.132.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": "Exact verified target for all Dec 20 Liquid Glass hooks, Compose redesigns, gestures, Downloads tab, and fixes."
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Netflix-Style Settings Panel",
       "description": "Replaces stock player settings popups with a sleek translucent right slide-in Settings panel.",
       "default": true,

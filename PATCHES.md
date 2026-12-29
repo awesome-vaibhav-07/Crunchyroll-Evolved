@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v2.0.0** (`main`) · **38 patches** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v2.0.0** (`main`) · **39 patches** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -28,6 +28,7 @@
 | **Liquid Glass Player Controls** | 50% translucent obsidian bottom toolbar (portrait 8-col &amp; landscape 3-section), balanced medium icons (42dp/46dp), and restyled orange timeline. |
 | **MOD Settings: Download Location Chooser** | Enables the Download Location chooser dialog (Internal Storage / SD Card / OTG) inside Account → MOD Settings. |
 | **MOD Settings: Liquid Glass Live Toggle** | Injects the live Liquid Glass Style switch inside Account → MOD Settings to toggle Liquid Glass on/off without re-patching. |
+| **MOD Settings: Poster Border Glow Customizer** | Adds the Poster Border Glow customization menu inside Account → MOD Settings (70% default glow, live sample poster preview, intensity slider, custom hex border color picker, and preset swatches). |
 | **Netflix-Style Settings Panel** | Replaces stock player settings popups with a sleek translucent right slide-in Settings panel. |
 | **Next Episode Card Dub/Sub Label** | Displays dynamic upcoming episode availability (◆ Dub \| Sub, ◆ Dub, ◆ Sub, or hidden) directly beneath the episode title on the Next Episode card via ViewOverlay. |
 | **Picture-in-Picture (PiP) Button &amp; Controls** | Adds a custom PiP button next to fullscreen with broadcast receiver and Previous, Play/Pause, and Next PiP remote actions. |

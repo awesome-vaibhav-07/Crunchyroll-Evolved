@@ -1,10 +1,12 @@
 package com.blackdex.crunchyroll.patches.account
 
 import app.morphe.patcher.patch.patch
+import com.blackdex.crunchyroll.patches.navigation.floatingNavBarHooksPatch
 import com.blackdex.crunchyroll.patches.shared.Constants
 import com.blackdex.crunchyroll.patches.shared.featurePatch
 import com.blackdex.crunchyroll.patches.shared.liquidGlassExtensionPatch
 import com.blackdex.crunchyroll.patches.shared.removeBeforeExtend
+import com.blackdex.crunchyroll.patches.showpage.showPageHooksPatch
 
 private val removeProfileModClasses = removeBeforeExtend(
     "Lcom/ellation/crunchyroll/presentation/main/settings/SettingsBottomBarActivity;",
@@ -39,6 +41,26 @@ val accountModPosterGlowPatch = featurePatch(
     category = Constants.CATEGORY_ACCOUNT,
     flagMethod = "isAccountModPosterGlow",
     profileModHooksPatch,
+)
+
+@Suppress("unused")
+val accountModShowPageBorderGlowPatch = featurePatch(
+    name = "MOD Settings: Show Page Border Glow Customizer",
+    description = "Adds a separate Show Page Border Glow customization menu inside Account → MOD Settings to customize the glow intensity and hex border color on Show Page buttons, Season Picker, Download All, and bookmark circle.",
+    category = Constants.CATEGORY_ACCOUNT,
+    flagMethod = "isAccountModShowPageBorderGlow",
+    profileModHooksPatch,
+    showPageHooksPatch,
+)
+
+@Suppress("unused")
+val accountModSearchBorderGlowPatch = featurePatch(
+    name = "MOD Settings: Search Border Glow Customizer",
+    description = "Adds a separate Search Border Glow customization menu inside Account → MOD Settings to customize the glow intensity and hex border color on the Search bar, Clear button, and Recent Search cards.",
+    category = Constants.CATEGORY_ACCOUNT,
+    flagMethod = "isAccountModSearchBorderGlow",
+    profileModHooksPatch,
+    floatingNavBarHooksPatch,
 )
 
 @Suppress("unused")

@@ -120,7 +120,7 @@ public final class LiquidGlassNavBarStyle {
     };
 
     public static final String[] STYLE_DESCRIPTIONS = new String[] {
-            "Apple-inspired liquid glass with dynamic reflections, refraction, soft highlights and depth.",
+            "Optical Liquid Glass that bends light like a real lens with tilt-reactive specular lights, adaptive contrast, touch illumination, and formation reveal.",
             "Smooth background blur with a clean translucent glass surface.",
             "Soft, cloudy, frosted glass with diffused background and subtle matte grain.",
             "Transparent glass with diagonal highlights, crisp borders and layered depth.",
@@ -135,7 +135,7 @@ public final class LiquidGlassNavBarStyle {
     };
 
     public static final int[] STYLE_CONTROLS = new int[] {
-            /* 0 Liquid     */ CTRL_OPACITY | CTRL_BLUR | CTRL_BORDER | CTRL_REFLECTION | CTRL_HIGHLIGHT | CTRL_CORNER | CTRL_SHADOW | CTRL_DEPTH | CTRL_ANIMATION,
+            /* 0 Liquid     */ CTRL_OPACITY | CTRL_BLUR | CTRL_TINT | CTRL_BORDER | CTRL_REFLECTION | CTRL_HIGHLIGHT | CTRL_CORNER | CTRL_SHADOW | CTRL_DEPTH | CTRL_ANIMATION,
             /* 1 Blur       */ CTRL_OPACITY | CTRL_BLUR | CTRL_BORDER | CTRL_CORNER | CTRL_SHADOW,
             /* 2 Frosted    */ CTRL_OPACITY | CTRL_BLUR | CTRL_BORDER | CTRL_HIGHLIGHT | CTRL_CORNER | CTRL_SHADOW | CTRL_NOISE,
             /* 3 Glassmorph */ CTRL_OPACITY | CTRL_BLUR | CTRL_TINT | CTRL_BORDER | CTRL_REFLECTION | CTRL_HIGHLIGHT | CTRL_CORNER | CTRL_SHADOW | CTRL_DEPTH,
@@ -243,9 +243,10 @@ public final class LiquidGlassNavBarStyle {
         c.animation = 0;
         switch (id) {
             case STYLE_LIQUID_GLASS:
-                c.opacity = 62; c.blur = 72; c.tintColor = 0xFF101116;
-                c.borderIntensity = 65; c.reflection = 55; c.highlight = 52;
-                c.shadow = 55; c.noise = 0; c.depth = 62; c.animation = 25;
+                // True Apple-style optical Liquid Glass: bend light like a lens instead of smearing/blurring
+                c.opacity = 8; c.blur = 0; c.tintColor = 0xFF10131A;
+                c.borderIntensity = 78; c.reflection = 86; c.highlight = 84;
+                c.shadow = 22; c.noise = 0; c.depth = 84; c.animation = 30;
                 break;
             case STYLE_BLUR_GLASS:
                 c.opacity = 38; c.blur = 85; c.tintColor = 0xFF14171F;
@@ -307,12 +308,30 @@ public final class LiquidGlassNavBarStyle {
         return c;
     }
 
+    private static final String KEY_SCHEMA_V2 = "nav_glass_schema_v2";
+    private static final String KEY_SCHEMA_V3 = "nav_glass_schema_v3";
+
     public static Config loadConfig(Context ctx) {
         if (ctx == null) {
             return sCachedConfig != null ? sCachedConfig : defaultsForStyle(STYLE_LIQUID_GLASS);
         }
         try {
             SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
+            // One-time migration to true zero-smear optical Liquid Glass lensing defaults
+            if (!sp.getBoolean(KEY_SCHEMA_V3, false)) {
+                sp.edit()
+                        .remove("nav_glass_s0_opacity")
+                        .remove("nav_glass_s0_blur")
+                        .remove("nav_glass_s0_shadow")
+                        .remove("nav_glass_s0_border_int")
+                        .remove("nav_glass_s0_reflect")
+                        .remove("nav_glass_s0_highlight")
+                        .remove("nav_glass_s0_depth")
+                        .remove("nav_glass_s0_anim")
+                        .putBoolean(KEY_SCHEMA_V2, true)
+                        .putBoolean(KEY_SCHEMA_V3, true)
+                        .apply();
+            }
             int styleId = clampStyle(sp.getInt(KEY_STYLE_ID, STYLE_LIQUID_GLASS));
             Config c = loadConfigForStyle(ctx, styleId);
             sCachedConfig = c;
@@ -478,16 +497,27 @@ public final class LiquidGlassNavBarStyle {
         private final Paint capsuleFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint capsuleGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint capsuleBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint adaptiveGlazePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint touchGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint tiltRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint tiltSheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Matrix animMatrix = new Matrix();
 
         private int cachedW = -1;
         private int cachedH = -1;
         private int cachedHash = -1;
         private int cachedMica = 0;
+        private float lastTouchX = -9999f;
+        private float lastTouchY = -9999f;
+        private float lastTouchRad = -1f;
+        private int lastTouchAlpha = -1;
+        private float lastLightX = -99f;
+        private float lastLightY = -99f;
 
         public GlassStyleRenderer() {
             outerRimPaint.setStyle(Paint.Style.STROKE);
             innerRimPaint.setStyle(Paint.Style.STROKE);
+            tiltRimPaint.setStyle(Paint.Style.STROKE);
             capsuleBorderPaint.setStyle(Paint.Style.STROKE);
             noisePaint.setFilterBitmap(true);
             shadowPaint.setStyle(Paint.Style.FILL);
@@ -536,22 +566,25 @@ public final class LiquidGlassNavBarStyle {
 
             switch (c.styleId) {
                 case STYLE_LIQUID_GLASS: {
-                    // Exact signature look matching the existing Liquid Glass dock
-                    int aTop = alphaOf(0xE8, op);
-                    int aMid = alphaOf(0xF6, op);
-                    int aBot = alphaOf(0xFF, op);
+                    // Ultra-clear optical Liquid Glass (posters shine straight through with crisp hairline rim)
+                    int topRgb = blendRgb(0xFF000000 | baseRgb, 0xFFFFFFFF, 0.08f) & 0x00FFFFFF;
+                    int botRgb = blendRgb(0xFF000000 | baseRgb, 0xFF000000, 0.14f) & 0x00FFFFFF;
+                    int aTop = alphaOf(0x90, op);
+                    int aMid = alphaOf(0xA8, op);
+                    int aBot = alphaOf(0xC0, op);
                     bodyPaint.setShader(new LinearGradient(0f, 0f, 0f, h,
-                            new int[] { withA(0x16181E, aTop), withA(0x101116, aMid), withA(0x0B0C10, aBot) },
+                            new int[] { withA(topRgb, aTop), withA(baseRgb, aMid), withA(botRgb, aBot) },
                             new float[] { 0f, 0.52f, 1f }, Shader.TileMode.CLAMP));
-                    sheenPaint.setShader(new LinearGradient(0f, 0f, w * 0.38f, h * 0.72f,
-                            new int[] { withA(0xFFFFFF, Math.round(0x42 * refl)), withA(0xFFFFFF, Math.round(0x16 * refl)), 0x00FFFFFF },
-                            new float[] { 0f, 0.42f, 1f }, Shader.TileMode.CLAMP));
-                    outerRimPaint.setStrokeWidth((0.9f + 0.7f * borderF) * d);
-                    outerRimPaint.setShader(new LinearGradient(0f, 0f, w * 0.45f, h,
-                            new int[] { withA(0xFFFFFF, Math.round(0xBA * borderF)), withA(0xFFFFFF, Math.round(0x48 * borderF)), withA(0xFFFFFF, Math.round(0x7C * borderF)) },
+                    sheenPaint.setShader(new LinearGradient(0f, 0f, w * 0.34f, h * 0.65f,
+                            new int[] { withA(0xFFFFFF, Math.round(0x36 * refl)), withA(0xFFFFFF, Math.round(0x10 * refl)), 0x00FFFFFF },
+                            new float[] { 0f, 0.38f, 1f }, Shader.TileMode.CLAMP));
+                    outerRimPaint.setStrokeWidth((0.85f + 0.55f * borderF) * d);
+                    outerRimPaint.setShader(new LinearGradient(0f, 0f, w * 0.42f, h,
+                            new int[] { withA(0xFFFFFF, Math.round(0xDC * borderF)), withA(0xFFFFFF, Math.round(0x42 * borderF)), withA(0xFFFFFF, Math.round(0x9E * borderF)) },
                             new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP));
+                    innerRimPaint.setStrokeWidth(0.85f * d);
                     innerRimPaint.setShader(new LinearGradient(0f, 0f, 0f, h,
-                            new int[] { withA(0xFFFFFF, Math.round(0x52 * hl)), withA(0xFFFFFF, Math.round(0x12 * hl)), withA(0xFFFFFF, Math.round(0x28 * depthF)) },
+                            new int[] { withA(0xFFFFFF, Math.round(0x6A * hl)), withA(0xFFFFFF, Math.round(0x10 * hl)), withA(0xFFFFFF, Math.round(0x3E * depthF)) },
                             new float[] { 0f, 0.45f, 1f }, Shader.TileMode.CLAMP));
                     break;
                 }
@@ -781,20 +814,43 @@ public final class LiquidGlassNavBarStyle {
                 }
             }
 
-            // Active tab capsule styling (adapts subtly to tint/light glass while keeping Crunchyroll orange identity!)
+            // Active tab capsule styling (subtle crystal frost pill for Liquid Glass; accent tint for other styles)
             boolean isLight = isLightSurface(c, micaColor);
-            int accent = (c.styleId == STYLE_TINTED_STAINED) ? (0xFF000000 | baseRgb) : LiquidGlassNavBarHelper.BRAND_ORANGE;
-            int capTop = isLight ? withA(accent, 0x38) : withA(accent, 0x2A);
-            int capMid = isLight ? withA(accent, 0x22) : withA(accent, 0x16);
-            int capBot = isLight ? withA(accent, 0x30) : withA(accent, 0x22);
             float padV = 4.5f * d;
-            capsuleFillPaint.setShader(new LinearGradient(0f, padV, 0f, h - padV,
-                    new int[] { capTop, capMid, capBot }, new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP));
-            capsuleGlowPaint.setShader(new LinearGradient(0f, padV, 0f, h * 0.52f,
-                    new int[] { isLight ? 0x32FFFFFF : 0x22FFFFFF, 0x00FFFFFF }, new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
-            capsuleBorderPaint.setStrokeWidth(1.0f * d);
-            capsuleBorderPaint.setShader(new LinearGradient(0f, padV, 0f, h - padV,
-                    new int[] { withA(accent, 0x8A), withA(accent, 0x38), withA(accent, 0x64) }, new float[] { 0f, 0.52f, 1f }, Shader.TileMode.CLAMP));
+            if (c.styleId == STYLE_LIQUID_GLASS) {
+                // Quiet recessed translucent pill at rest (matches reference video 00:00 / 00:08 / 00:10)
+                boolean adaptDark = !isLight;
+                capsuleFillPaint.setShader(new LinearGradient(0f, padV, 0f, h - padV,
+                        adaptDark
+                                ? new int[] { 0x3C0A0B0F, 0x4E06070A, 0x400A0B0F }
+                                : new int[] { 0x1E000000, 0x2A000000, 0x20000000 },
+                        new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP));
+                capsuleGlowPaint.setShader(new LinearGradient(0f, padV, 0f, h * 0.50f,
+                        new int[] { 0x0CFFFFFF, 0x00FFFFFF }, new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
+                capsuleBorderPaint.setStrokeWidth(0.75f * d);
+                capsuleBorderPaint.setShader(new LinearGradient(0f, padV, 0f, h - padV,
+                        new int[] { 0x1EFFFFFF, 0x06FFFFFF, 0x12FFFFFF }, new float[] { 0f, 0.52f, 1f }, Shader.TileMode.CLAMP));
+            } else if (c.styleId == STYLE_CLEAR_WATERDROP) {
+                capsuleFillPaint.setShader(new LinearGradient(0f, padV, 0f, h - padV,
+                        new int[] { 0x22FFFFFF, 0x0CFFFFFF, 0x18FFFFFF }, new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP));
+                capsuleGlowPaint.setShader(new LinearGradient(0f, padV, 0f, h * 0.50f,
+                        new int[] { 0x2AFFFFFF, 0x00FFFFFF }, new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
+                capsuleBorderPaint.setStrokeWidth(0.95f * d);
+                capsuleBorderPaint.setShader(new LinearGradient(0f, padV, 0f, h - padV,
+                        new int[] { 0x82FFFFFF, 0x24FFFFFF, 0x52FFFFFF }, new float[] { 0f, 0.52f, 1f }, Shader.TileMode.CLAMP));
+            } else {
+                int accent = (c.styleId == STYLE_TINTED_STAINED) ? (0xFF000000 | baseRgb) : LiquidGlassNavBarHelper.BRAND_ORANGE;
+                int capTop = isLight ? withA(accent, 0x38) : withA(accent, 0x2A);
+                int capMid = isLight ? withA(accent, 0x22) : withA(accent, 0x16);
+                int capBot = isLight ? withA(accent, 0x30) : withA(accent, 0x22);
+                capsuleFillPaint.setShader(new LinearGradient(0f, padV, 0f, h - padV,
+                        new int[] { capTop, capMid, capBot }, new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP));
+                capsuleGlowPaint.setShader(new LinearGradient(0f, padV, 0f, h * 0.52f,
+                        new int[] { isLight ? 0x32FFFFFF : 0x22FFFFFF, 0x00FFFFFF }, new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
+                capsuleBorderPaint.setStrokeWidth(1.0f * d);
+                capsuleBorderPaint.setShader(new LinearGradient(0f, padV, 0f, h - padV,
+                        new int[] { withA(accent, 0x8A), withA(accent, 0x38), withA(accent, 0x64) }, new float[] { 0f, 0.52f, 1f }, Shader.TileMode.CLAMP));
+            }
         }
 
         public static boolean isLightSurfaceStatic(Config c, int micaColor) {
@@ -817,28 +873,101 @@ public final class LiquidGlassNavBarStyle {
             return isLightSurfaceStatic(c, micaColor);
         }
 
+        public static boolean isEffectiveLightSurface(Config c, int micaColor, float adaptiveLuma) {
+            if (isLightSurfaceStatic(c, micaColor)) return true;
+            // Adaptive Liquid Glass flips light/dark like iOS 26 when scrolling onto bright white pages
+            if (c.styleId == STYLE_LIQUID_GLASS && c.opacity < 48 && adaptiveLuma >= 0.66f) {
+                return true;
+            }
+            return false;
+        }
+
         /** Draw ambient layered shadow below pill (zero MaskFilter lag on modern hardware). */
         public void drawShadow(Canvas canvas, Context ctx, int w, int h, Config c) {
+            drawShadow(canvas, ctx, w, h, c, 0f, 0.25f, 1f);
+        }
+
+        /**
+         * Adaptive Liquid Glass shadow: darkens dynamically when text/busy content slides under the pill,
+         * softens over plain uniform/white pages, and ramps smoothly with optical formation.
+         */
+        public void drawShadow(Canvas canvas, Context ctx, int w, int h, Config c,
+                               float adaptiveBusyness, float adaptiveLuma, float formation) {
             float sh = clamp(c.shadow) / 100f;
-            if (sh <= 0.01f) return;
+            float form = Math.max(0f, Math.min(1f, formation));
+            if (sh <= 0.01f || form <= 0.01f) return;
+            float busy = Math.max(0f, Math.min(1f, adaptiveBusyness));
+            float luma = Math.max(0f, Math.min(1f, adaptiveLuma));
+            // Over plain bright/white pages: lighten shadow; over busy/text content: deepen for legibility
+            float adaptFactor = 1f;
+            if (c.styleId == STYLE_LIQUID_GLASS) {
+                float whiteSoft = (luma > 0.65f && busy < 0.25f) ? 0.62f : 1f;
+                adaptFactor = Math.min(1.85f, whiteSoft + busy * 0.90f);
+            }
+            float effSh = Math.min(1.25f, sh * adaptFactor) * form;
             float d = dp(ctx, 1f);
             float r = c.resolveCornerPx(ctx, h);
-            float yOff = (2.5f + 2.5f * sh) * d;
-            shadowPaint.setAlpha(Math.round(0x16 * sh));
+            float yOff = (2.2f + 2.8f * Math.min(1f, effSh)) * d;
+            shadowPaint.setAlpha(Math.min(120, Math.round(0x16 * effSh)));
             canvas.drawRoundRect(-4f * d, yOff - 1f * d, w + 4f * d, h + yOff + 5f * d, r + 4f * d, r + 4f * d, shadowPaint);
-            shadowPaint.setAlpha(Math.round(0x2A * sh));
+            shadowPaint.setAlpha(Math.min(150, Math.round(0x2A * effSh)));
             canvas.drawRoundRect(-1.5f * d, yOff, w + 1.5f * d, h + yOff + 2.5f * d, r + 1.5f * d, r + 1.5f * d, shadowPaint);
-            shadowPaint.setAlpha(Math.round(0x36 * sh));
+            shadowPaint.setAlpha(Math.min(165, Math.round(0x36 * effSh)));
             canvas.drawRoundRect(0f, yOff * 0.6f, w, h + yOff * 0.6f, r, r, shadowPaint);
         }
 
-        /** Draw the surface layers INSIDE an already-clipped pill path (after backdrop blur). */
+        /** Draw the surface layers INSIDE an already-clipped pill path (after backdrop lens/blur). */
         public void drawSurfaceLayers(Canvas canvas, Context ctx, int w, int h, Config c, float animPhase) {
+            drawSurfaceLayers(canvas, ctx, w, h, c, animPhase, 0f, -0.45f, -1f, -1f, 0f, 0.22f, 0f, 1f);
+        }
+
+        /**
+         * Full Liquid Glass surface renderer supporting:
+         * - Adaptive tint glaze (flips gently light↔dark & boosts legibility over busy text)
+         * - Virtual specular lights driven by device tilt (lightDirX, lightDirY)
+         * - Interactive internal under-finger illumination (touchX, touchY, touchGlow)
+         * - Optical formation reveal (formation 0..1)
+         */
+        public void drawSurfaceLayers(
+                Canvas canvas, Context ctx, int w, int h, Config c, float animPhase,
+                float lightDirX, float lightDirY,
+                float touchX, float touchY, float touchGlow,
+                float adaptiveLuma, float adaptiveBusyness, float formation
+        ) {
             ensureShaders(ctx, w, h, c);
             float r = c.resolveCornerPx(ctx, h);
             float d = dp(ctx, 1f);
+            float form = Math.max(0f, Math.min(1f, formation));
+            float busy = Math.max(0f, Math.min(1f, adaptiveBusyness));
+            float luma = Math.max(0f, Math.min(1f, adaptiveLuma));
 
+            if (form < 0.999f) {
+                bodyPaint.setAlpha(Math.round(255f * (0.20f + 0.80f * form)));
+            } else {
+                bodyPaint.setAlpha(255);
+            }
             canvas.drawRoundRect(pillRect, r, r, bodyPaint);
+
+            // Adaptive light/dark shift & text-busy legibility glaze for Liquid Glass
+            if (c.styleId == STYLE_LIQUID_GLASS && form > 0.01f) {
+                float tintMode = clamp(c.opacity) / 100f;
+                int adaptColor;
+                int adaptAlpha;
+                if (luma > 0.56f && tintMode < 0.45f) {
+                    // Bright/sunset/white page: flip gently toward airy light frost glass
+                    float t = Math.min(1f, (luma - 0.56f) / 0.34f);
+                    adaptColor = 0xFFFFFF;
+                    adaptAlpha = Math.round((0x18 + 0x26 * t + 0x16 * busy) * form);
+                } else {
+                    // Dark/night content: crisp clear shadow glaze that deepens subtly when text passes under
+                    adaptColor = 0x0A0C12;
+                    adaptAlpha = Math.round((0x08 + 0x26 * busy + 0x1E * Math.max(0f, tintMode - 0.15f)) * form);
+                }
+                if (adaptAlpha > 1) {
+                    adaptiveGlazePaint.setColor(withA(adaptColor, adaptAlpha));
+                    canvas.drawRoundRect(pillRect, r, r, adaptiveGlazePaint);
+                }
+            }
 
             if (secondaryPaint.getShader() != null || secondaryPaint.getColor() != 0) {
                 canvas.drawRoundRect(pillRect, r, r, secondaryPaint);
@@ -864,38 +993,113 @@ public final class LiquidGlassNavBarStyle {
                 canvas.drawRoundRect(pillRect, r, r, noisePaint);
             }
 
-            // Subtle animated shimmer sweep on Liquid Glass / Waterdrop / Jelly 3D
+            // Virtual specular light reflection driven by ambient shimmer + phone tilt
             if (c.animation > 0 && (c.styleId == STYLE_LIQUID_GLASS || c.styleId == STYLE_CLEAR_WATERDROP || c.styleId == STYLE_JELLY_3D)) {
-                float drift = (float) Math.sin(animPhase * Math.PI * 2.0) * (w * 0.14f) * (c.animation / 100f);
+                float drift = (float) Math.sin(animPhase * Math.PI * 2.0) * (w * 0.12f) * (c.animation / 100f);
+                float tiltShiftX = lightDirX * (w * 0.24f);
+                float tiltShiftY = lightDirY * (h * 0.18f);
                 animMatrix.reset();
-                animMatrix.setTranslate(drift, 0f);
+                animMatrix.setTranslate(drift + tiltShiftX, tiltShiftY);
                 if (sheenPaint.getShader() != null) {
                     sheenPaint.getShader().setLocalMatrix(animMatrix);
                 }
             } else if (sheenPaint.getShader() != null) {
                 animMatrix.reset();
+                if (c.styleId == STYLE_LIQUID_GLASS) {
+                    animMatrix.setTranslate(lightDirX * (w * 0.24f), lightDirY * (h * 0.18f));
+                }
                 sheenPaint.getShader().setLocalMatrix(animMatrix);
             }
             if (sheenPaint.getShader() != null) {
+                sheenPaint.setAlpha(Math.round(255f * form));
                 canvas.drawRoundRect(pillRect, r, r, sheenPaint);
+            }
+
+            // Dynamic tilted specular spot (virtual light shining across curved glass surface)
+            if (c.styleId == STYLE_LIQUID_GLASS && c.reflection > 4 && form > 0.05f) {
+                float refl = clamp(c.reflection) / 100f;
+                float lx = Math.max(-1f, Math.min(1f, lightDirX));
+                float ly = Math.max(-1f, Math.min(1f, lightDirY));
+                if (Math.abs(lx - lastLightX) > 0.015f || Math.abs(ly - lastLightY) > 0.015f
+                        || tiltSheenPaint.getShader() == null) {
+                    lastLightX = lx;
+                    lastLightY = ly;
+                    float sx = w * (0.5f + lx * 0.42f);
+                    float sy = h * (0.28f + ly * 0.35f);
+                    float rad = Math.max(h * 1.4f, w * 0.34f);
+                    tiltSheenPaint.setShader(new RadialGradient(sx, sy, rad,
+                            new int[] { withA(0xFFFFFF, Math.round(0x2E * refl)), withA(0xDFF4FF, Math.round(0x0E * refl)), 0x00FFFFFF },
+                            new float[] { 0f, 0.46f, 1f }, Shader.TileMode.CLAMP));
+                }
+                tiltSheenPaint.setAlpha(Math.round(255f * form));
+                canvas.drawRoundRect(pillRect, r, r, tiltSheenPaint);
+            }
+
+            // Interactive under-finger internal glass illumination ("lights up from inside right under your finger")
+            if (touchGlow > 0.01f && touchX >= -h && touchX <= w + h) {
+                float tg = Math.max(0f, Math.min(1f, touchGlow));
+                float ty = (touchY >= 0f && touchY <= h) ? touchY : (h * 0.5f);
+                float tRad = Math.max(h * 1.35f, w * 0.24f);
+                int tAlpha = Math.round(0x1C * tg);
+                if (Math.abs(touchX - lastTouchX) > 1.5f || Math.abs(ty - lastTouchY) > 1.5f
+                        || Math.abs(tRad - lastTouchRad) > 2f || tAlpha != lastTouchAlpha) {
+                    lastTouchX = touchX;
+                    lastTouchY = ty;
+                    lastTouchRad = tRad;
+                    lastTouchAlpha = tAlpha;
+                    touchGlowPaint.setShader(new RadialGradient(touchX, ty, tRad,
+                            new int[] { withA(0xFFFFFF, tAlpha), withA(0xE8F6FF, Math.round(tAlpha * 0.42f)), 0x00FFFFFF },
+                            new float[] { 0f, 0.45f, 1f }, Shader.TileMode.CLAMP));
+                }
+                canvas.drawRoundRect(pillRect, r, r, touchGlowPaint);
             }
         }
 
         public void drawInnerLip(Canvas canvas, Context ctx, int w, int h, Config c) {
+            drawInnerLip(canvas, ctx, w, h, c, 1f);
+        }
+
+        public void drawInnerLip(Canvas canvas, Context ctx, int w, int h, Config c, float formation) {
             ensureShaders(ctx, w, h, c);
             if (innerRimPaint.getShader() == null && innerRimPaint.getColor() == 0) return;
+            float form = Math.max(0f, Math.min(1f, formation));
+            if (form <= 0.01f) return;
             float r = c.resolveCornerPx(ctx, h);
             float innerR = Math.max(4f, r - dp(ctx, 1.25f));
+            innerRimPaint.setAlpha(Math.round(255f * form));
             canvas.drawRoundRect(innerRect, innerR, innerR, innerRimPaint);
         }
 
         public void drawOuterBorder(Canvas canvas, Context ctx, int w, int h, Config c) {
+            drawOuterBorder(canvas, ctx, w, h, c, 0f, -0.45f, 1f);
+        }
+
+        public void drawOuterBorder(Canvas canvas, Context ctx, int w, int h, Config c,
+                                    float lightDirX, float lightDirY, float formation) {
             ensureShaders(ctx, w, h, c);
-            if (!c.borderEnabled && c.styleId != STYLE_CLEAR_WATERDROP) return;
+            if (!c.borderEnabled) return;
+            float form = Math.max(0f, Math.min(1f, formation));
+            if (form <= 0.01f) return;
             float r = c.resolveCornerPx(ctx, h);
             float strokeHalf = outerRimPaint.getStrokeWidth() * 0.5f;
             borderRect.set(strokeHalf, strokeHalf, w - strokeHalf, h - strokeHalf);
+            outerRimPaint.setAlpha(Math.round(255f * form));
             canvas.drawRoundRect(borderRect, Math.max(2f, r - strokeHalf), Math.max(2f, r - strokeHalf), outerRimPaint);
+
+            // Tilt-reactive specular rim glint along curved edge (subtle on Liquid Glass)
+            if (c.styleId == STYLE_LIQUID_GLASS && c.reflection > 8) {
+                float d = dp(ctx, 1f);
+                float refl = clamp(c.reflection) / 100f;
+                float lx = Math.max(-1f, Math.min(1f, lightDirX));
+                float ly = Math.max(-1f, Math.min(1f, lightDirY));
+                float gx = w * (0.5f + lx * 0.45f);
+                float gy = h * (0.5f + ly * 0.45f);
+                tiltRimPaint.setStrokeWidth(1.05f * d);
+                tiltRimPaint.setShader(new RadialGradient(gx, gy, Math.max(h * 1.15f, w * 0.30f),
+                        new int[] { withA(0xFFFFFF, Math.round(0xA8 * refl * form)), withA(0xBEEBFF, Math.round(0x36 * refl * form)), 0x00FFFFFF },
+                        new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(borderRect, Math.max(2f, r - strokeHalf), Math.max(2f, r - strokeHalf), tiltRimPaint);
+            }
         }
 
         public void drawCapsule(Canvas canvas, Context ctx, RectF rect, float liftFade, float glowBoost, int w, int h, Config c) {
@@ -1137,7 +1341,7 @@ public final class LiquidGlassNavBarStyle {
 
             int bSave = canvas.save();
             canvas.translate(barLeft, barTop);
-            renderer.drawShadow(canvas, getContext(), bw, bh, config);
+            renderer.drawShadow(canvas, getContext(), bw, bh, config, 0f, lightBackdrop ? 0.85f : 0.18f, 1f);
 
             barRect.set(0f, 0f, barW, barH);
             pillClip.reset();
@@ -1145,8 +1349,8 @@ public final class LiquidGlassNavBarStyle {
             int pSave = canvas.save();
             canvas.clipPath(pillClip);
 
-            // Draw real blurred backdrop inside the pill!
-            if (blurShader != null) {
+            // Draw real blurred backdrop inside the pill (skipped at 0% blur for pure optical lensing)
+            if (blurShader != null && config.blur > 0) {
                 blurMatrix.reset();
                 blurMatrix.setScale((float) w / cachedBlurred.getWidth(), (float) h / cachedBlurred.getHeight());
                 blurMatrix.postTranslate(-barLeft, -barTop);
@@ -1154,8 +1358,9 @@ public final class LiquidGlassNavBarStyle {
                 canvas.drawRoundRect(barRect, r, r, blurPaint);
             }
 
-            // Glass style body + reflections + noise + flutes + prism + sheen
-            renderer.drawSurfaceLayers(canvas, getContext(), bw, bh, config, animPhase);
+            // Glass style body + reflections + noise + flutes + prism + adaptive tint + virtual specular light
+            renderer.drawSurfaceLayers(canvas, getContext(), bw, bh, config, animPhase,
+                    0.20f, -0.45f, -1f, -1f, 0f, lightBackdrop ? 0.85f : 0.18f, 0.12f, 1f);
 
             // Selected tab capsule
             float slotW = barW / TABS.length;
@@ -1163,13 +1368,15 @@ public final class LiquidGlassNavBarStyle {
             capsuleRect.set(selectedTab * slotW + 3f * d, capPad, (selectedTab + 1) * slotW - 3f * d, barH - capPad);
             renderer.drawCapsule(canvas, getContext(), capsuleRect, 1f, 0.25f, bw, bh, config);
 
-            renderer.drawInnerLip(canvas, getContext(), bw, bh, config);
+            renderer.drawInnerLip(canvas, getContext(), bw, bh, config, 1f);
             canvas.restoreToCount(pSave);
 
-            renderer.drawOuterBorder(canvas, getContext(), bw, bh, config);
+            renderer.drawOuterBorder(canvas, getContext(), bw, bh, config, 0.20f, -0.45f, 1f);
 
             // Draw all 6 actual navigation items with readable adaptive contrast
-            boolean lightSurf = renderer.isLightSurface(config, (config.styleId == STYLE_MICA) ? resolveMicaColor(getContext()) : 0);
+            boolean lightSurf = GlassStyleRenderer.isEffectiveLightSurface(
+                    config, (config.styleId == STYLE_MICA) ? resolveMicaColor(getContext()) : 0,
+                    lightBackdrop ? 0.85f : 0.18f);
             int selColor = (config.styleId == STYLE_TINTED_STAINED && !lightSurf) ? 0xFFFFFFFF : LiquidGlassNavBarHelper.BRAND_ORANGE;
             int unselColor = lightSurf ? 0xCC181B24 : 0xD8FFFFFF;
             if (!lightSurf) {
@@ -1379,6 +1586,15 @@ public final class LiquidGlassNavBarStyle {
                         try {
                             LiquidGlassNavBarHelper.setFieldValue(prefObj, "i", STYLE_NAMES[working.styleId] + "  •  " + working.opacity + "% opacity");
                             LiquidGlassNavBarHelper.setFieldValue(prefObj, "k", createStyleIconDrawable(ctx, 24, working));
+                            try {
+                                prefObj.getClass().getMethod("j").invoke(prefObj);
+                            } catch (Throwable ignoredJ) {
+                                try {
+                                    java.lang.reflect.Method notify = prefObj.getClass().getDeclaredMethod("g");
+                                    notify.setAccessible(true);
+                                    notify.invoke(prefObj);
+                                } catch (Throwable ignoredG) {}
+                            }
                         } catch (Throwable ignored) {}
                     }
                 }
@@ -1401,6 +1617,21 @@ public final class LiquidGlassNavBarStyle {
                     styleDescTv.setText(STYLE_DESCRIPTIONS[working.styleId]);
                     controlsBox.removeAllViews();
                     int mask = STYLE_CONTROLS[working.styleId];
+
+                    if (working.styleId == STYLE_LIQUID_GLASS) {
+                        int initCt = Math.max(0, Math.min(100, Math.round((working.opacity - 6f) / 0.58f)));
+                        addClearTintedSlider(ctx, controlsBox, initCt, d, new IntListener() {
+                            @Override public void onChange(int v) {
+                                float t = v / 100f;
+                                // Apple-style Clear <-> Tinted slider: shifts transparency, subtle blur, and contrast shadow together
+                                working.opacity = Math.round(6f + 58f * t);
+                                working.blur = Math.round(28f * t * t);
+                                working.shadow = Math.round(18f + 44f * t);
+                                working.borderIntensity = Math.round(78f - 14f * t);
+                                applyLive.run();
+                            }
+                        });
+                    }
 
                     if ((mask & CTRL_OPACITY) != 0) {
                         addSlider(ctx, controlsBox, "Transparency / Opacity", working.opacity, "%", d, new IntListener() {
@@ -1549,6 +1780,56 @@ public final class LiquidGlassNavBarStyle {
     }
 
     private interface IntListener { void onChange(int val); }
+
+    private static void addClearTintedSlider(Context ctx, LinearLayout parent, int initial, float d, final IntListener cb) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int cp = Math.round(10f * d);
+        card.setPadding(cp, Math.round(8f * d), cp, Math.round(6f * d));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setCornerRadius(12f * d);
+        cbg.setColor(0x22FFFFFF);
+        cbg.setStroke(Math.max(1, Math.round(d)), 0x38FFFFFF);
+        card.setBackground(cbg);
+
+        LinearLayout hdr = new LinearLayout(ctx);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        TextView lt = new TextView(ctx);
+        lt.setText("Clear  ↔  Tinted");
+        lt.setTextColor(Color.WHITE);
+        lt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+        lt.setTypeface(Typeface.DEFAULT_BOLD);
+        hdr.addView(lt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView vt = new TextView(ctx);
+        vt.setText(initial < 25 ? "Clear" : (initial > 70 ? "Tinted" : "Balanced"));
+        vt.setTextColor(LiquidGlassNavBarHelper.BRAND_ORANGE);
+        vt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        vt.setTypeface(Typeface.DEFAULT_BOLD);
+        hdr.addView(vt);
+        card.addView(hdr);
+
+        SeekBar sb = new SeekBar(ctx);
+        sb.setMax(100);
+        sb.setProgress(clamp(initial));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            sb.setProgressTintList(ColorStateList.valueOf(LiquidGlassNavBarHelper.BRAND_ORANGE));
+            sb.setThumbTintList(ColorStateList.valueOf(LiquidGlassNavBarHelper.BRAND_ORANGE));
+        }
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                vt.setText(progress < 25 ? "Clear" : (progress > 70 ? "Tinted" : "Balanced"));
+                if (fromUser) cb.onChange(progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        card.addView(sb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.bottomMargin = Math.round(10f * d);
+        parent.addView(card, clp);
+    }
 
     private static void addSlider(Context ctx, LinearLayout parent, String label, int initial, final String unit, float d, final IntListener cb) {
         LinearLayout row = new LinearLayout(ctx);
